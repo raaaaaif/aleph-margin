@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Studio-grade 1080p 30fps launch film director for aleph-margin.
+"""Studio-grade 1080p 30fps launch film director for aleph-margin (v2 with Live 3D WASM Red-Team).
 
 Run:
-  uv run --with pillow --with numpy --with scipy scripts/render_demo_film.py
+  FOUNDRY_ASSETS_DIR=/path/to/film_assets uv run --with pillow --with numpy --with scipy scripts/render_demo_film.py
 """
 
 from __future__ import annotations
@@ -33,8 +33,6 @@ from cinema_engine import (
     StudioCompositor,
     TimelineDirector,
     clamp,
-    ease_screen_studio,
-    lerp,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -44,13 +42,37 @@ OUT_DIR = REPO_ROOT / "media"
 OUT_MP4 = OUT_DIR / "aleph_margin_demo_1080p.mp4"
 
 CHAPTERS = [
-    "BETAFLIGHT SITL",
-    "CORRIDOR & RESCUE",
-    "ELODIN-DB TCP",
+    "LIVE 3D RED-TEAM",
+    "RESCUE & FAULTS",
+    "BETAFLIGHT & DB",
     "REAL BLACKBOX",
     "SILICON & FOUNDRY",
     "REPRODUCE",
 ]
+
+
+def _pause_rt_raf(browser: CDPBrowserSession) -> None:
+    """Pause browser requestAnimationFrame so every video frame steps WASM deterministically."""
+    browser.eval_js(
+        """(() => {
+            const b = document.getElementById('btn-rt-pause');
+            if (b && b.textContent.trim() === 'Pause') b.click();
+        })()"""
+    )
+
+
+def _rt_preset_paused(browser: CDPBrowserSession, preset_id: int) -> None:
+    browser.eval_js(
+        f"""(() => {{
+            window.__rtPreset({int(preset_id)});
+            const b = document.getElementById('btn-rt-pause');
+            if (b && b.textContent.trim() === 'Pause') b.click();
+        }})()"""
+    )
+
+
+def _rt_step(browser: CDPBrowserSession, ticks: int) -> dict:
+    return browser.eval_js(f"window.__rtStep({int(ticks)})") or {}
 
 
 def _set_sitl_frame(browser: CDPBrowserSession, frame_idx: int) -> None:
@@ -86,154 +108,178 @@ def main() -> None:
     try:
         with CDPBrowserSession(url) as browser, FFmpegVideoWriter(OUT_MP4, fps=FPS) as writer:
             browser.wait_for(
-                "document.getElementById('parity-text') && document.getElementById('parity-text').textContent.includes('0xd93f768963de98e8')",
-                timeout_s=12.0,
+                "document.getElementById('parity-text') && document.getElementById('parity-text').textContent.includes('0xd93f768963de98e8') && typeof window.__rtPreset === 'function'",
+                timeout_s=15.0,
             )
-            _set_sitl_frame(browser, 105)
-            time.sleep(0.35)
+            # Set up a crisp mid-flight frame on Tab 1 (Live 3D Red-Team) for the MacBook cold open
+            _rt_preset_paused(browser, 1)
+            for _ in range(16):
+                _rt_step(browser, 5)
+            time.sleep(0.15)
 
-            director = TimelineDirector(comp, writer, total_est_s=68.9)
+            director = TimelineDirector(comp, writer, total_est_s=70.35)
             cam_laptop = CameraState(zoom=1.0, cx=0.5, cy=0.5, laptop_mix=1.0, laptop_scale=0.62)
             cam_full = CameraState(zoom=1.0, cx=0.5, cy=0.5, laptop_mix=0.0, laptop_scale=0.62)
 
             # ------------------------------------------------------------------
-            # CHAPTER 1: BETAFLIGHT SITL (COLD OPEN & SEAMLESS PUSH-IN)
+            # CHAPTER 1: LIVE 3D RUST WASM RED-TEAM (COLD OPEN + LIVE BREACH)
             # ------------------------------------------------------------------
             hero_intro_img = browser.capture_pil()
             intro_header = [
                 ("aleph-margin", "h1", (247, 244, 236, 255)),
-                ("Betaflight 2026.6.1 SITL  ·  Live elodin-db  ·  Real .bbl WASM  ·  Cortex-M7", "sub", (159, 154, 144, 255)),
+                ("Live 3D Rust WASM  ·  Betaflight 2026.6.1 SITL  ·  elodin-db  ·  Cortex-M7", "sub", (159, 154, 144, 255)),
             ]
             cap_1a = CaptionState(
                 0,
-                "BETAFLIGHT SITL",
+                "LIVE 3D RED-TEAM",
                 "aleph-margin: real firmware to silicon.",
-                "I pushed stale-data detection onto real Betaflight 2026.6.1 lockstep SITL, live elodin-db, 13 real quad logs, and Cortex-M7.",
+                "I pushed stale-data detection onto real Betaflight SITL, live elodin-db, 13 real quad logs, and bare-metal Cortex-M7.",
                 "WASM == ARM64 0xd93f",
                 C_EMERALD,
             )
-            director.hold(hero_intro_img, cam_laptop, cap_1a, 3.8, end_card_lines=intro_header)
+            director.hold(hero_intro_img, cam_laptop, cap_1a, 3.6, end_card_lines=intro_header)
 
             cap_1b = CaptionState(
                 0,
-                "BETAFLIGHT SITL",
-                "Where stale-data drift actually happens.",
-                "Inside Betaflight C, TASK_GYRO overwrites latest IMU data cleanly. Across a companion FIFO queue, a 500 ms stall still hits the wall.",
-                "FIFO 1.392 m · Lat 1.075",
+                "LIVE 3D RED-TEAM",
+                "Test the failure live in Rust WASM.",
+                "The Red-Team console runs the exact no_std flight detector at 100 Hz against a 2.5 m corridor and a drop-stale ghost twin.",
+                "100 Hz Rust · 0 heap",
                 C_AMBER,
             )
-            director.hold(hero_intro_img, cam_laptop, cap_1b, 4.2, end_card_lines=intro_header)
-            director.push_in_from_laptop(hero_intro_img, cap_1b, intro_header, hero_scale=0.62, dur_s=2.1)
+            director.hold(hero_intro_img, cam_laptop, cap_1b, 3.6, end_card_lines=intro_header)
+            director.push_in_from_laptop(hero_intro_img, cap_1b, intro_header, hero_scale=0.62, dur_s=2.0)
 
-            # ------------------------------------------------------------------
-            # CHAPTER 2: CORRIDOR & RESCUE (LIVE SCRUB + RESCUE + OOD MOTOR FAULT)
-            # ------------------------------------------------------------------
-            _set_sitl_frame(browser, 22)
-            time.sleep(0.12)
-            img_scrub_start = browser.capture_pil()
+            # Start Drill 01 from clean approach and record silky 30fps live 3D FIFO queue buildup + wall breach
+            _rt_preset_paused(browser, 1)
+            img_rt_start = browser.capture_pil()
+            sx, sy, sw, sh = browser.element_norm_box("#panel-redteam .stage-card")
+            cam_rt_stage = CameraState(zoom=1.01, cx=0.50, cy=clamp(sy + sh * 0.48, 0.36, 0.62), full_bleed=1.0)
 
-            sx, sy, sw, sh = browser.element_norm_box("#panel-sitl .stage-card")
-            cam_stage = CameraState(zoom=1.01, cx=0.50, cy=clamp(sy + sh * 0.48, 0.36, 0.62), full_bleed=1.0)
-            cap_2a = CaptionState(
-                1,
-                "CORRIDOR & RESCUE",
-                "893 ms warning with zero reference twin.",
-                "Margin v1 warned 623 ms early via a saved twin. Reference-free margin-core warns 893 ms early post-wake before wall impact.",
-                "893 ms PW · 623 ms twin",
+            cap_1c = CaptionState(
+                0,
+                "LIVE 3D RED-TEAM",
+                "Watch the FIFO queue breach the wall.",
+                "A 500 ms Orin stall fills 50 queued frames. The drop-stale ghost clears cleanly while FIFO hits the wall after a 1.1 s alert.",
+                "1,140 ms lead · 1.31 m",
                 C_CORAL,
             )
-            director.move_camera(img_scrub_start, cam_full, cam_stage, cap_2a, 0.60, whoosh=True)
+            director.move_camera(img_rt_start, cam_full, cam_rt_stage, cap_1c, 0.55, whoosh=True)
 
-            # Deterministic silky scrub across stall (frame 45), alarm (frame 60), and wall breach (frame 105)
-            n_scrub = int(round(5.4 * FPS))
+            # Step 320 ticks over 106 video frames (~3.53 s)
             thud_fired = False
-            for i in range(n_scrub):
-                f_idx = int(round(lerp(22, 112, i / max(1, n_scrub - 1))))
-                if not thud_fired and f_idx >= 98:
+            for _ in range(106):
+                snap = _rt_step(browser, 3)
+                if not thud_fired and snap.get("wall_breached"):
                     director.log_audio("thud")
                     thud_fired = True
-                _set_sitl_frame(browser, f_idx)
-                director.emit(browser.capture_pil(), cam_stage, cap_2a, cursor_visible=False)
+                director.emit(browser.capture_pil(), cam_rt_stage, cap_1c, cursor_visible=False)
 
-            img_breach = browser.capture_pil()
-            director.hold(img_breach, cam_stage, cap_2a, 1.8)
-            director.move_camera(img_breach, cam_stage, cam_full, cap_2a, 0.45, whoosh=False)
+            img_d1_end = browser.capture_pil()
+            director.hold(img_d1_end, cam_rt_stage, cap_1c, 1.8)
+            director.move_camera(img_d1_end, cam_rt_stage, cam_full, cap_1c, 0.45, whoosh=False)
 
-            # Click Foundry Budget-CBLF Rescued scenario
+            # ------------------------------------------------------------------
+            # CHAPTER 2: FOUNDRY BUDGET-CBLF RESCUE + OOD MOTOR 0 FAULT SEPARATION
+            # ------------------------------------------------------------------
+            cap_2a = CaptionState(
+                1,
+                "RESCUE & FAULTS",
+                "Budget-CBLF rescues FIFO in flight.",
+                "The Foundry safety filter stays dormant during clean flight, keeps FIFO order intact, and holds peak drift to 0.55 m.",
+                "0.55 m CLEAR · FIFO",
+                C_EMERALD,
+            )
+            img_p3_click = director.glide_and_click(
+                browser, img_d1_end, "#btn-preset-3", cam_full, cap_2a, click_color=C_EMERALD, after_wait_s=0.08
+            )
+            _rt_preset_paused(browser, 3)
+            director.move_camera(img_p3_click, cam_full, cam_rt_stage, cap_2a, 0.50, whoosh=True)
+
+            chime_fired = False
+            for _ in range(100):
+                snap = _rt_step(browser, 3)
+                if not chime_fired and snap.get("filter_engaged"):
+                    director.log_audio("chime")
+                    chime_fired = True
+                director.emit(browser.capture_pil(), cam_rt_stage, cap_2a, cursor_visible=False)
+
+            img_d3_end = browser.capture_pil()
+            director.hold(img_d3_end, cam_rt_stage, cap_2a, 1.6)
+            director.move_camera(img_d3_end, cam_rt_stage, cam_full, cap_2a, 0.45, whoosh=False)
+
+            # Drill 02: OOD +30% mass + +50 ppm crystal skew -> 0 FA -> Motor 0 -50% cut
             cap_2b = CaptionState(
                 1,
-                "CORRIDOR & RESCUE",
-                "Switched safety filter rescues FIFO.",
-                "A Foundry-synthesized filter stays off during clean flight, keeps FIFO order intact, and pulls lateral peak back to 1.072 m.",
-                "1.072 m PASS · 0 mm reg",
-                C_EMERALD,
-            )
-            img_rescued = director.glide_and_click(
-                browser,
-                img_breach,
-                '[data-id="type2_fifo_500ms_rescued"]',
-                cam_full,
-                cap_2b,
-                click_color=C_EMERALD,
-                after_wait_s=0.25,
-            )
-            director.log_audio("chime")
-            director.hold(img_rescued, cam_full, cap_2b, 3.8)
-
-            # Click OOD motor 0 (-50%) scenario to show 3-way root-cause separation
-            cap_2c = CaptionState(
-                1,
-                "CORRIDOR & RESCUE",
-                "Separates timing lag from motor loss.",
-                "A 50% motor loss triggers Ch3 rigid-body residuals cleanly while keeping zero false alarms on a 30% heavier airframe.",
-                "plant 2.766 · 0 OOD FA",
+                "RESCUE & FAULTS",
+                "Zero false alarms, then Motor 0 cut.",
+                "With 30% extra mass and 50 ppm clock skew, nominal flight stays quiet until Motor 0 fails and triggers Ch3 rigid-body alerts.",
+                "plant 6.05 · 3/3 drills",
                 C_AMBER,
             )
-            img_motor = director.glide_and_click(
-                browser,
-                img_rescued,
-                '[data-id="ood_actuator_motor0_loss50"]',
-                cam_full,
-                cap_2c,
-                click_color=C_AMBER,
-                after_wait_s=0.25,
+            img_p2_click = director.glide_and_click(
+                browser, img_d3_end, "#btn-preset-2", cam_full, cap_2b, click_color=C_AMBER, after_wait_s=0.08
             )
-            director.hold(img_motor, cam_full, cap_2c, 3.8)
+            _rt_preset_paused(browser, 2)
+            director.move_camera(img_p2_click, cam_full, cam_rt_stage, cap_2b, 0.45, whoosh=True)
+
+            motor_alarm_chime = False
+            for _ in range(72):
+                snap = _rt_step(browser, 5)
+                if not motor_alarm_chime and snap.get("root_cause") == "ACTUATOR_PLANT_FAULT":
+                    director.log_audio("chime")
+                    motor_alarm_chime = True
+                director.emit(browser.capture_pil(), cam_rt_stage, cap_2b, cursor_visible=False)
+
+            img_d2_end = browser.capture_pil()
+            director.hold(img_d2_end, cam_rt_stage, cap_2b, 1.8)
+            director.move_camera(img_d2_end, cam_rt_stage, cam_full, cap_2b, 0.45, whoosh=False)
 
             # ------------------------------------------------------------------
-            # CHAPTER 3: LIVE ELODIN-DB TCP-FIFO AUDIT
+            # CHAPTER 3: REAL BETAFLIGHT 2026.6.1 8 KHZ SITL & LIVE ELODIN-DB
             # ------------------------------------------------------------------
-            y_edb = browser.element_scroll_y("#edb-audit-table", top_margin_px=130.0)
             cap_3a = CaptionState(
                 2,
-                "ELODIN-DB TCP",
-                "1,351 stale frames inside elodin-db.",
-                "Against unmodified elodin-db at 770 Hz, a 500 ms stall queues 1,351 stale frames while Timestamp::now masks 501 ms of age.",
-                "1,351 stale · 501 ms age",
+                "BETAFLIGHT & DB",
+                "893 ms warning on real Betaflight SITL.",
+                "Running real Betaflight 2026.6.1 in 8 kHz lockstep beats Margin v1's 623 ms twin alert without any reference flight.",
+                "893 ms PW · 1.072 m fix",
                 C_CORAL,
             )
-            img_edb = director.smooth_scroll(browser, 0.0, y_edb, cam_full, cap_3a, dur_s=0.75)
-            ex, ey, ew, eh = browser.element_norm_box("#edb-audit-table")
-            cam_edb = CameraState(zoom=1.01, cx=0.50, cy=clamp(ey + eh * 0.45, 0.36, 0.68), full_bleed=1.0)
-            director.move_camera(img_edb, cam_full, cam_edb, cap_3a, 0.60, whoosh=True)
-            director.hold(img_edb, cam_edb, cap_3a, 4.0)
+            img_sitl = director.glide_and_click(browser, img_d2_end, "#tab-sitl", cam_full, cap_3a, after_wait_s=0.30)
+            _set_sitl_frame(browser, 105)
+            time.sleep(0.15)
+            img_sitl = browser.capture_pil()
+            director.hold(img_sitl, cam_full, cap_3a, 3.2)
 
+            img_sitl_fix = director.glide_and_click(
+                browser, img_sitl, '[data-id="type2_fifo_500ms_rescued"]', cam_full, cap_3a, click_color=C_EMERALD, after_wait_s=0.22
+            )
+            director.log_audio("chime")
+            director.hold(img_sitl_fix, cam_full, cap_3a, 2.5)
+
+            # Scroll to live elodin-db TCP-FIFO audit table
+            y_edb = browser.element_scroll_y("#edb-audit-table", top_margin_px=130.0)
             cap_3b = CaptionState(
                 2,
-                "ELODIN-DB TCP",
-                "Drain-to-latest removes the backlog.",
-                "Skipping queued stale frames on wake leaves zero stale frames processed post-wake, with zero false alarms at +50 ppm skew.",
-                "0 stale post-wake · PASS",
+                "BETAFLIGHT & DB",
+                "Live elodin-db queue fixed in Rust.",
+                "Unmodified elodin-db queues 1,351 stale frames on a stall. Native Rust Impeller2 drain-latest drops age from 300 to 0.39 ms.",
+                "299.9 -> 0.39 ms AoI",
                 C_EMERALD,
             )
-            director.hold(img_edb, cam_edb, cap_3b, 3.8)
+            img_edb = director.smooth_scroll(browser, 0.0, y_edb, cam_full, cap_3b, dur_s=0.70)
+            ex, ey, ew, eh = browser.element_norm_box("#edb-audit-table")
+            cam_edb = CameraState(zoom=1.01, cx=0.50, cy=clamp(ey + eh * 0.45, 0.36, 0.68), full_bleed=1.0)
+            director.move_camera(img_edb, cam_full, cam_edb, cap_3b, 0.55, whoosh=True)
+            director.hold(img_edb, cam_edb, cap_3b, 4.2)
             director.move_camera(img_edb, cam_edb, cam_full, cap_3b, 0.45, whoosh=False)
             browser.set_scroll(0.0)
             time.sleep(0.10)
             img_sitl_top = browser.capture_pil()
 
             # ------------------------------------------------------------------
-            # CHAPTER 4: REAL PHYSICAL QUADCOPTER BLACKBOX + LIVE WASM
+            # CHAPTER 4: REAL PHYSICAL QUADCOPTER BLACKBOX + LIVE WASM PARITY
             # ------------------------------------------------------------------
             cap_4a = CaptionState(
                 3,
@@ -243,8 +289,8 @@ def main() -> None:
                 "237k frames · BIT-EXACT",
                 C_EMERALD,
             )
-            img_bbl_init = director.glide_and_click(browser, img_sitl_top, "#tab-blackbox", cam_full, cap_4a, after_wait_s=0.35)
-            img_bbl_wasm = director.glide_and_click(
+            img_bbl_init = director.glide_and_click(browser, img_sitl_top, "#tab-blackbox", cam_full, cap_4a, after_wait_s=0.30)
+            director.glide_and_click(
                 browser,
                 img_bbl_init,
                 "#sample-buttons button:nth-child(4)",
@@ -257,43 +303,42 @@ def main() -> None:
                 "document.getElementById('bf-parity') && document.getElementById('bf-parity').textContent.includes('BIT-EXACT')",
                 timeout_s=12.0,
             )
-            time.sleep(0.25)
+            time.sleep(0.20)
             img_bbl_done = browser.capture_pil()
             director.log_audio("chime")
-            director.hold(img_bbl_done, cam_full, cap_4a, 4.2)
+            director.hold(img_bbl_done, cam_full, cap_4a, 3.6)
 
-            # Scroll down to 4-baseline Pareto frontier + 13-flight real physical corpus
             y_pareto = browser.element_scroll_y("#canvas-pareto", top_margin_px=92.0)
             cap_4b = CaptionState(
                 3,
                 "REAL BLACKBOX",
                 "1.75% false alarms across 13 real flights.",
-                "Tested on 13 real physical logs up to 1,831 deg/s, margin-core beats Gaussian CUSUM by 12x while naming each fault cause.",
+                "Across 13 physical logs up to 1,831 deg/s with zero synthetic flights, margin-core cuts false alarms 12x versus Gaussian CUSUM.",
                 "1.75% FPR · 4/6 faults",
                 C_EMERALD,
             )
-            img_pareto = director.smooth_scroll(browser, 0.0, y_pareto, cam_full, cap_4b, dur_s=0.75)
+            img_pareto = director.smooth_scroll(browser, 0.0, y_pareto, cam_full, cap_4b, dur_s=0.70)
             px, py, pw, ph = browser.element_norm_box("#canvas-pareto")
             cam_pareto = CameraState(zoom=1.01, cx=0.50, cy=clamp(py + ph * 0.55, 0.36, 0.68), full_bleed=1.0)
-            director.move_camera(img_pareto, cam_full, cam_pareto, cap_4b, 0.60, whoosh=True)
-            director.hold(img_pareto, cam_pareto, cap_4b, 4.4)
+            director.move_camera(img_pareto, cam_full, cam_pareto, cap_4b, 0.55, whoosh=True)
+            director.hold(img_pareto, cam_pareto, cap_4b, 4.0)
             director.move_camera(img_pareto, cam_pareto, cam_full, cap_4b, 0.45, whoosh=False)
             browser.set_scroll(0.0)
             time.sleep(0.10)
             img_bbl_top = browser.capture_pil()
 
             # ------------------------------------------------------------------
-            # CHAPTER 5: CORTEX-M7 SILICON, UMA WCET, & LIVE ELODIN FOUNDRY
+            # CHAPTER 5: CORTEX-M7, 100K FUZZ, UMA WCET & LIVE ELODIN FOUNDRY
             # ------------------------------------------------------------------
             cap_5a = CaptionState(
                 4,
                 "SILICON & FOUNDRY",
-                "Zero-panic Cortex-M7 and Aleph NixOS.",
-                "The same no_std core fits in 13 KB Flash and 3.8 KB DTCM with zero panic symbols, running under 28 microseconds under UMA load.",
-                "13 KB Flash · 0 panics",
+                "Zero-panic Cortex-M7 and 100k fuzz proof.",
+                "The core fits in 13 KB Flash with zero unsafe signal code, 100k fuzz cases, and stays under 28 microseconds under UMA load.",
+                "13 KB · 0 panics · 100k",
                 C_EMERALD,
             )
-            img_sil = director.glide_and_click(browser, img_bbl_top, "#tab-silicon", cam_full, cap_5a, after_wait_s=0.35)
+            img_sil = director.glide_and_click(browser, img_bbl_top, "#tab-silicon", cam_full, cap_5a, after_wait_s=0.30)
             img_sil_t4 = director.glide_and_click(
                 browser,
                 img_sil,
@@ -301,15 +346,14 @@ def main() -> None:
                 cam_full,
                 cap_5a,
                 click_color=C_INDIGO,
-                after_wait_s=0.25,
+                after_wait_s=0.22,
             )
             wx, wy, ww, wh = browser.element_norm_box("#canvas-wcet")
-            cam_wcet = CameraState(zoom=1.36, cx=clamp(wx + ww * 0.38, 0.25, 0.72), cy=clamp(wy + wh * 0.48, 0.25, 0.70))
-            director.move_camera(img_sil_t4, cam_full, cam_wcet, cap_5a, 0.65, whoosh=True)
-            director.hold(img_sil_t4, cam_wcet, cap_5a, 4.0)
+            cam_wcet = CameraState(zoom=1.01, cx=0.50, cy=clamp(wy + wh * 0.48, 0.34, 0.62), full_bleed=1.0)
+            director.move_camera(img_sil_t4, cam_full, cam_wcet, cap_5a, 0.60, whoosh=True)
+            director.hold(img_sil_t4, cam_wcet, cap_5a, 3.8)
             director.move_camera(img_sil_t4, cam_wcet, cam_full, cap_5a, 0.45, whoosh=False)
 
-            # Real 2x Retina live Elodin Foundry Hybrid UI frames for aleph_margin_campaign
             foundry_vp = FOUNDRY_ASSETS / "foundry_aleph_viewport.png"
             foundry_art = FOUNDRY_ASSETS / "foundry_aleph_artifacts.png"
             if foundry_vp.exists():
@@ -328,7 +372,7 @@ def main() -> None:
                     C_INDIGO,
                 )
                 director.log_audio("whoosh")
-                director.hold(f_vp_frame, cam_full, cap_5b, 3.8)
+                director.hold(f_vp_frame, cam_full, cap_5b, 3.4)
 
             if foundry_art.exists():
                 f_art_frame = comp.wrap_desktop_capture(
@@ -338,16 +382,13 @@ def main() -> None:
                     "2/2 contracts PASS · 0.697 m",
                 )
                 director.log_audio("chime")
-                director.hold(f_art_frame, cam_full, cap_5b, 3.8)
+                director.hold(f_art_frame, cam_full, cap_5b, 3.4)
 
             # ------------------------------------------------------------------
             # CHAPTER 6: ONE-COMMAND REPRODUCTION & MACBOOK OUTRO PULL-BACK
             # ------------------------------------------------------------------
-            browser.click("#tab-sitl")
-            time.sleep(0.18)
-            browser.click('[data-id="type2_fifo_500ms"]')
-            _set_sitl_frame(browser, 105)
-            time.sleep(0.28)
+            browser.click("#tab-redteam")
+            time.sleep(0.25)
             outro_screen = browser.capture_pil()
 
             outro_lines = [
@@ -357,12 +398,12 @@ def main() -> None:
             cap_6a = CaptionState(
                 5,
                 "REPRODUCE",
-                "Reproducible from browser to Aleph board.",
-                "Drop a real .bbl log in the browser, run ./scripts/reproduce_all.sh locally, or deploy straight onto Aleph with the NixOS flake.",
-                "8/8 gates PASS · 15 SHA-256",
+                "Try it live or deploy straight to Aleph.",
+                "Run the 3D Red-Team sandbox or .bbl auditor in any browser, verify 8 local gates, or deploy directly via the NixOS flake.",
+                "8/8 gates · 17 SHA-256",
                 C_EMERALD,
             )
-            director.pull_back_to_laptop(outro_screen, cap_6a, outro_lines, hero_scale=0.62, dur_s=2.2, hold_s=4.4)
+            director.pull_back_to_laptop(outro_screen, cap_6a, outro_lines, hero_scale=0.62, dur_s=2.2, hold_s=4.2)
 
         total_dur_s = director.finalize_audio(writer)
         size_mb = OUT_MP4.stat().st_size / (1024 * 1024)
