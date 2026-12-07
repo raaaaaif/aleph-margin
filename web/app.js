@@ -110,12 +110,19 @@
 
   function setupCanvas(canvas) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!canvas.dataset.logicalH) {
+      canvas.dataset.logicalH = canvas.getAttribute("height") || "240";
+    }
     const rect = canvas.getBoundingClientRect();
-    const cssW = Math.max(320, Math.round(rect.width || canvas.width));
-    const cssH = Number(canvas.getAttribute("height")) || 240;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    canvas.style.height = `${cssH}px`;
+    const cssW = Math.max(320, Math.round(rect.width || 960));
+    const cssH = Number(canvas.dataset.logicalH) || 240;
+    const targetW = Math.round(cssW * dpr);
+    const targetH = Math.round(cssH * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.height = `${cssH}px`;
+    }
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { ctx, w: cssW, h: cssH };
