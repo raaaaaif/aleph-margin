@@ -63,7 +63,8 @@ def lint_file(path: Path, check_plural: bool = False) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(argv[1]).resolve() if len(argv) > 1 else Path(__file__).resolve().parent.parent
+    positional = [a for a in argv[1:] if not a.startswith("--")]
+    root = Path(positional[0]).resolve() if positional else Path(__file__).resolve().parent.parent
     check_plural = "--strict-solo" in argv
     all_issues: list[str] = []
 

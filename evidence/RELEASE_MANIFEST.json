@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "project": "aleph-margin",
+  "generated_utc": "2026-12-07T20:44:18Z",
+  "git_commit_short": "7afcb5d",
+  "cross_silicon_parity": {
+    "aleph_vector_2000_ticks": "0xd93f768963de98e8",
+    "sitl_emitted_blackbox_bfl": "0x1b11cabc0ea78661",
+    "real_kakutef4_martian2_bbl": "0xca59ce0ca4f22bb7",
+    "targets_verified": [
+      "thumbv7em-none-eabihf",
+      "aarch64-unknown-linux-gnu",
+      "arm64-apple-darwin",
+      "wasm32-unknown-unknown"
+    ]
+  },
+  "artifacts": [
+    {
+      "path": "evidence/cortex_m7_footprint.json",
+      "bytes": 1625,
+      "sha256": "3e3816dbd0f43cbaa215ceb92891f06dd1959311b37eb947e1e80c0a1dafe2c4",
+      "provenance": "cortex_m7_static_verified"
+    },
+    {
+      "path": "evidence/wcet_uma_bench.json",
+      "bytes": 1368,
+      "sha256": "b60a91fc2a234a598d6c4b6d6f86586998facf4d1e38cf8c9974e16916bdc03d",
+      "provenance": "host_arm64_uma_measured"
+    },
+    {
+      "path": "evidence/sitl_campaigns.json",
+      "bytes": 689474,
+      "sha256": "02f558b41aebb56447c3350e4ad58333520456e36360a32e563b173f6658d34c",
+      "provenance": "sitl_lockstep_measured"
+    },
+    {
+      "path": "evidence/sitl_emitted_blackbox.bfl",
+      "bytes": 775696,
+      "sha256": "999fc32a39a300de00af688df7e862a1d12f246f6ad0006907697a93f3dbfe4e",
+      "provenance": null
+    },
+    {
+      "path": "evidence/elodin_db_tcp_audit.json",
+      "bytes": 4890,
+      "sha256": "98653f1185c3050a5539301f3d08a0b54ff10dff9a57393fd0cabc589226c8d9",
+      "provenance": "elodin_db_replay_measured"
+    },
+    {
+      "path": "evidence/blackbox_pareto.json",
+      "bytes": 1151055,
+      "sha256": "8e1c96c17b7613379c8a5be83667541a4d3cbbb055dd3a1fc8bd7923fa6b0b6d",
+      "provenance": "real_blackbox_measured"
+    },
+    {
+      "path": "evidence/foundry_ablation_synthesis.json",
+      "bytes": 11122,
+      "sha256": "a452e5efb3746d8664bb7041cfa9b9fba7520892539164869eadc00ed85eb60b",
+      "provenance": "elodin_foundry_verified"
+    },
+    {
+      "path": "blackbox_corpus/MANIFEST.json",
+      "bytes": 8027,
+      "sha256": "5bdcd18e6ca85d763c868157aff3b8f5714d60a1927c27711c6ad03af62087e3",
+      "provenance": "real_blackbox_measured"
+    },
+    {
+      "path": "web/margin_wasm.wasm",
+      "bytes": 250281,
+      "sha256": "ef2dd649c29acf98ed6ce834ee30dffa5bc98bce5a0776db3a5ed1247cee5a7c",
+      "provenance": null
+    },
+    {
+      "path": "web/data/evidence_bundle.json",
+      "bytes": 996119,
+      "sha256": "1780dec1d46bbdc39286e484b0f072574105a8aaeade7c11b2604c2661a657dc",
+      "provenance": null
+    },
+    {
+      "path": "cases/ood_actuator_motor0_loss50.json",
+      "bytes": 403,
+      "sha256": "f5657016e157b9c05f14e5ed58547f72d33b03c39295172bcf816ad351d2c0cf",
+      "provenance": "sitl_lockstep_measured"
+    },
+    {
+      "path": "cases/type1_nominal_clean.json",
+      "bytes": 380,
+      "sha256": "462d4c5b2d31a27c88a846fb6c9f5ebcd7cb788a588b5607b899597f34480866",
+      "provenance": "sitl_lockstep_measured"
+    },
+    {
+      "path": "cases/type2_fifo_500ms.json",
+      "bytes": 394,
+      "sha256": "034acaf4e72fe95e56fc87d90956b790de6566ccbe58e69877ec471f348f82b1",
+      "provenance": "sitl_lockstep_measured"
+    },
+    {
+      "path": "cases/type2_fifo_500ms_rescued.json",
+      "bytes": 399,
+      "sha256": "77c851d34503d5da6040f11bd1332dfa8cc22f86f2edbe8c5bee2b67a75b4b22",
+      "provenance": "sitl_lockstep_measured"
+    },
+    {
+      "path": "cases/type2_latest_500ms.json",
+      "bytes": 393,
+      "sha256": "e6ad8a74727c98bc18c408f67b792e59c64c4652a6aab32cb2308d0f6a6423b6",
+      "provenance": "sitl_lockstep_measured"
+    }
+  ]
+}

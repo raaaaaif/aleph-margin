@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aleph-margin | Real-Time Flight Timing &amp; Blackbox Auditor</title>
+  <meta name="description" content="Reference-free stale-data drift auditor verified on real Betaflight 2026.6.1 8 kHz lockstep SITL, live elodin-db TCP-FIFO, 13 real physical quadcopter blackbox logs, and bare-metal ARM Cortex-M7.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">aleph-margin</span>
+      <span class="brand-tag">margin-core v0.1 / wasm32 + arm64 + cortex-m7</span>
+    </div>
+
+    <div class="tabs-bar" role="tablist" aria-label="Audit views">
+      <button type="button" role="tab" id="tab-sitl" aria-selected="true" data-view="sitl">
+        <span class="kbd">1</span> SITL &amp; Aleph
+      </button>
+      <button type="button" role="tab" id="tab-blackbox" aria-selected="false" tabindex="-1" data-view="blackbox">
+        <span class="kbd">2</span> Real Blackbox &amp; WASM
+      </button>
+      <button type="button" role="tab" id="tab-silicon" aria-selected="false" tabindex="-1" data-view="silicon">
+        <span class="kbd">3</span> Silicon &amp; Foundry
+      </button>
+    </div>
+
+    <div class="parity-status" id="parity-badge" title="Live cross-silicon verification running margin_wasm.wasm against native arm64 vector">
+      <span class="status-dot pending" id="parity-dot" aria-hidden="true"></span>
+      <span class="mono" id="parity-text">WASM loading...</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- VIEW 1: BETAFLIGHT 2026.6.1 SITL & LIVE ELODIN-DB -->
+    <section id="panel-sitl" role="tabpanel" aria-labelledby="tab-sitl" class="panel">
+      <div class="panel-inner instrument-grid">
+        <aside class="rail" aria-label="SITL scenario controls">
+          <div class="rail-section">
+            <div class="section-head">
+              <h2>Betaflight 2026.6.1 SITL</h2>
+              <span class="prov-pill">sitl_lockstep_measured</span>
+            </div>
+            <p class="rail-note">
+              Real Betaflight 2026.6.1 firmware in 8 kHz lockstep with Elodin v0.22.0 physics across a 2.5 m corridor under crosswind gust.
+            </p>
+            <div class="scenario-list" id="sitl-scenario-list" role="listbox" aria-label="Hero SITL scenarios"></div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>Corridor Overlays</h3>
+              <span class="mono muted">2.5 m wall</span>
+            </div>
+            <div class="check-stack" id="overlay-toggles">
+              <label class="check-item">
+                <input type="checkbox" data-overlay="type1_nominal_clean" checked>
+                <span><i class="swatch nominal"></i>Nominal clean (1.012 m)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" data-overlay="type2_latest_500ms" checked>
+                <span><i class="swatch latest"></i>Latest-pending 500 ms (1.075 m)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" data-overlay="type2_fifo_500ms" checked>
+                <span><i class="swatch fault"></i>FIFO backlog 500 ms (1.392 m)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" data-overlay="type2_fifo_500ms_rescued" checked>
+                <span><i class="swatch pass"></i>Foundry Budget-CBLF (1.072 m)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>Playback</h3>
+              <span class="mono" id="sitl-time-label">10.56 s / 17.00 s</span>
+            </div>
+            <div class="transport-row">
+              <button type="button" class="btn" id="btn-play" aria-label="Play or pause timeline">Play</button>
+              <button type="button" class="btn btn-icon" id="btn-step-back" title="Step back ([)">[</button>
+              <button type="button" class="btn btn-icon" id="btn-step-fwd" title="Step forward (])">]</button>
+              <button type="button" class="btn" id="btn-speed" title="Cycle playback rate">1.0x</button>
+            </div>
+            <label class="sr-only" for="sitl-scrubber">Timeline position</label>
+            <input type="range" id="sitl-scrubber" min="0" max="169" value="105" class="scrubber">
+            <div class="shortcut-hint mono">Space: play/pause &middot; [ / ]: step &middot; 1/2/3: views</div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>500 ms Lead Time Audit</h3>
+              <span class="mono muted">vs 610 ms</span>
+            </div>
+            <dl class="metric-ledger" id="lead-ledger">
+              <div class="ledger-row">
+                <dt>Twin-Ref Drift (Margin v1)</dt>
+                <dd class="mono sig-warn" id="m-twin-lead">623.0 ms</dd>
+              </div>
+              <div class="ledger-row">
+                <dt>Post-Wake FIFO (Zero Twin)</dt>
+                <dd class="mono sig-nominal" id="m-pw-lead">893.0 ms</dd>
+              </div>
+              <div class="ledger-row">
+                <dt>Raw Stall Onset (Zero Twin)</dt>
+                <dd class="mono sig-pass" id="m-raw-lead">1353.0 ms</dd>
+              </div>
+              <div class="ledger-row">
+                <dt>AoI Integral Ratio (FIFO/Lat)</dt>
+                <dd class="mono" id="m-aoi-ratio">3.04x</dd>
+              </div>
+              <div class="ledger-row">
+                <dt>Internal BF C Scheduler</dt>
+                <dd class="mono sig-pass">No breach (1.009 m)</dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+
+        <div class="stage-column">
+          <div class="stage-card">
+            <div class="stage-header">
+              <div>
+                <h2 id="sitl-stage-title">type2_fifo_500ms: Companion FIFO Backlog vs 2.5 m Corridor</h2>
+                <p class="stage-sub" id="sitl-stage-sub">Identical 500 ms peak lag: latest-pending clears at 1.075 m; FIFO backlog breaches the 1.25 m wall at 1.392 m; switched Budget-CBLF rescues to 1.072 m.</p>
+              </div>
+              <div class="stage-badges">
+                <span class="badge" id="sitl-cause-badge">TIMING_STALE_DRIFT</span>
+                <span class="badge mono" id="sitl-hash-badge">hash --</span>
+              </div>
+            </div>
+
+            <div class="canvas-stack">
+              <div class="canvas-pane">
+                <div class="canvas-label mono">PLAN VIEW: 2.5 m CORRIDOR (X FORWARD vs Y LATERAL)</div>
+                <canvas id="canvas-corridor" width="960" height="270" aria-label="Quadcopter corridor trajectory plan view"></canvas>
+              </div>
+              <div class="canvas-pane">
+                <div class="canvas-label mono">SYNCHRONIZED CHANNELS: |Y(t)| LATERAL / CH1 AoI &amp; SR WEALTH / CH2 DSNR &amp; CH3 WARP PLANT SCORE</div>
+                <canvas id="canvas-telemetry" width="960" height="248" aria-label="Synchronized multi-channel telemetry waveforms"></canvas>
+              </div>
+            </div>
+
+            <div class="diag-strip mono" id="sitl-diag-strip" aria-live="polite">
+              <span>t=<strong id="d-t">10.56 s</strong></span>
+              <span>y=<strong id="d-y">0.000 m</strong></span>
+              <span>AoI=<strong id="d-aoi">0.0 ms</strong></span>
+              <span>SR=<strong id="d-sr">1.0</strong></span>
+              <span>DSNR=<strong id="d-dsnr">1.00</strong></span>
+              <span>Plant=<strong id="d-plant">0.000</strong></span>
+              <span>Cause=<strong id="d-cause">NOMINAL</strong></span>
+            </div>
+          </div>
+
+          <div class="tables-stack">
+            <div class="table-card">
+              <div class="table-header">
+                <div>
+                  <h3 id="sitl-runs-caption">17-Run Betaflight 2026.6.1 Lockstep Campaign</h3>
+                  <span class="prov-pill">sitl_lockstep_measured</span>
+                </div>
+                <div class="filter-group" role="group" aria-label="Filter SITL suite">
+                  <button type="button" class="chip active" data-suite="all">All (17)</button>
+                  <button type="button" class="chip" data-suite="type1">Suite 1: BF C</button>
+                  <button type="button" class="chip" data-suite="type2">Suite 2: FIFO</button>
+                  <button type="button" class="chip" data-suite="ood">Suite 3: OOD</button>
+                </div>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="sitl-runs-caption" class="table-wrapper">
+                <table class="data-table" id="sitl-runs-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Scenario</th>
+                      <th scope="col">Mode</th>
+                      <th scope="col">Stall</th>
+                      <th scope="col">Max |y|</th>
+                      <th scope="col">Wall</th>
+                      <th scope="col">Lead (PW / Twin)</th>
+                      <th scope="col">Root Cause</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sitl-runs-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="table-card">
+              <div class="table-header">
+                <div>
+                  <h3 id="edb-audit-caption">Live elodin-db v0.22.0 TCP-FIFO Audit (770 Hz IMU)</h3>
+                  <span class="prov-pill">elodin_db_replay_measured</span>
+                </div>
+                <span class="mono muted">libs/db/src/vtable_stream.rs &rarr; fsw/mekf</span>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="edb-audit-caption" class="table-wrapper">
+                <table class="data-table" id="edb-audit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Consumer Mode</th>
+                      <th scope="col">Stall / Skew</th>
+                      <th scope="col">FIFO Stale</th>
+                      <th scope="col">Drain Window</th>
+                      <th scope="col">Masked Age</th>
+                      <th scope="col">Guard Cause</th>
+                    </tr>
+                  </thead>
+                  <tbody id="edb-audit-body"></tbody>
+                </table>
+              </div>
+              <p class="table-footnote">
+                Unmodified <code>elodin-db v0.22.0</code> queues 1,351 stale IMU frames during a 500 ms <code>fsw/mekf</code> stall, draining over 1,297 ms while <code>Timestamp::now()</code> masks 501.3 ms of true sensor age. Switching to drain-to-latest skips 377 queued frames and leaves 0 stale frames processed post-wake.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: REAL PHYSICAL QUADCOPTER BLACKBOX CORPUS + LIVE IN-BROWSER WASM AUDITOR -->
+    <section id="panel-blackbox" role="tabpanel" aria-labelledby="tab-blackbox" class="panel" hidden>
+      <div class="panel-inner instrument-grid">
+        <aside class="rail" aria-label="Blackbox WASM auditor controls">
+          <div class="rail-section">
+            <div class="section-head">
+              <h2>Live WASM .bbl Auditor</h2>
+              <span class="prov-pill">real_blackbox_measured</span>
+            </div>
+            <p class="rail-note">
+              Drop any real Betaflight <code>.bbl</code> or <code>.bfl</code> log below. Decoding and 3-channel detection run locally in <code>margin_wasm.wasm</code> (zero server upload) with bit-exact parity to native Rust.
+            </p>
+
+            <div class="dropzone" id="bbl-dropzone" tabindex="0" role="button" aria-label="Drop a Betaflight blackbox file here or use the file selector below">
+              <div class="dropzone-title">Drop .bbl / .bfl file here</div>
+              <div class="dropzone-sub mono">Runs compiled Rust margin-core + blackbox-log 0.4.3</div>
+              <label class="file-input-label" for="bbl-file-input">Choose local .bbl/.bfl file</label>
+              <input type="file" id="bbl-file-input" accept=".bbl,.bfl,.BBL,.BFL,.txt" class="file-input">
+            </div>
+
+            <div class="error-box" id="wasm-error-box" hidden role="alert"></div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>One-Click Real Samples</h3>
+              <span class="mono muted">in-browser WASM</span>
+            </div>
+            <div class="sample-stack" id="sample-buttons"></div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>Detector Parameters</h3>
+              <span class="mono" id="arl-value-label">ARL b = 250</span>
+            </div>
+            <label class="slider-label" for="arl-slider">
+              <span>Shiryaev-Roberts ARL threshold b</span>
+            </label>
+            <input type="range" id="arl-slider" min="30" max="1000" step="10" value="250" class="scrubber">
+
+            <div class="check-stack" id="channel-ablation-toggles">
+              <label class="check-item">
+                <input type="checkbox" id="chk-ch1" checked>
+                <span>Ch1 Timing &amp; Weakly-Hard SR</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="chk-ch2" checked>
+                <span>Ch2 Command-to-Gyro Phase / DSNR</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="chk-ch3" checked>
+                <span>Ch3 WARP Rigid-Body Residual</span>
+              </label>
+            </div>
+
+            <div class="transport-row">
+              <button type="button" class="btn" id="btn-rerun-wasm" disabled>Re-run WASM</button>
+              <button type="button" class="btn" id="btn-export-json" disabled>Export JSON</button>
+            </div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>Active Flight Summary</h3>
+              <span class="mono muted" id="bbl-source-mode">corpus</span>
+            </div>
+            <dl class="metric-ledger" id="bbl-flight-ledger">
+              <div class="ledger-row"><dt>Firmware</dt><dd class="mono" id="bf-fw">--</dd></div>
+              <div class="ledger-row"><dt>Board / MCU</dt><dd class="mono" id="bf-board">--</dd></div>
+              <div class="ledger-row"><dt>Frames / Rate</dt><dd class="mono" id="bf-frames">--</dd></div>
+              <div class="ledger-row"><dt>Peak Gyro</dt><dd class="mono" id="bf-gyro">--</dd></div>
+              <div class="ledger-row"><dt>Frame Gaps</dt><dd class="mono" id="bf-gaps">--</dd></div>
+              <div class="ledger-row"><dt>Alarm Frame %</dt><dd class="mono" id="bf-fpr">--</dd></div>
+              <div class="ledger-row"><dt>Trace Hash</dt><dd class="mono" id="bf-hash">--</dd></div>
+              <div class="ledger-row"><dt>Cross-Silicon</dt><dd class="mono" id="bf-parity">--</dd></div>
+            </dl>
+          </div>
+        </aside>
+
+        <div class="stage-column">
+          <div class="stage-card">
+            <div class="stage-header">
+              <div>
+                <h2 id="bbl-stage-title">Real Quadcopter Blackbox Audit</h2>
+                <p class="stage-sub" id="bbl-stage-sub">Select any of the 13 physical flights below or run a real binary file through WebAssembly to inspect gyro dynamics, frame gaps, and root-cause attribution.</p>
+              </div>
+              <div class="stage-badges">
+                <span class="badge" id="bbl-cause-badge">NOMINAL</span>
+                <span class="badge mono" id="bbl-runtime-badge">ready</span>
+              </div>
+            </div>
+
+            <div class="canvas-stack">
+              <div class="canvas-pane">
+                <div class="canvas-label mono">DECODED FLIGHT TRACE: GYRO vs SETPOINT (deg/s) &amp; CH1 dt_ratio / AoI &amp; CH3 PLANT SCORE</div>
+                <canvas id="canvas-bbl-trace" width="960" height="262" aria-label="Decoded real blackbox flight telemetry"></canvas>
+              </div>
+              <div class="canvas-pane">
+                <div class="canvas-label mono">4-BASELINE PARETO FRONTIER (13 REAL PHYSICAL QUAD LOGS, 0 SYNTHETIC LOGS): NOMINAL FPR % vs FAULT DETECTION</div>
+                <canvas id="canvas-pareto" width="960" height="214" aria-label="Four-baseline Pareto frontier comparing nominal false alarm rate against fault detection"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <div class="table-header">
+              <div>
+                <h3 id="bbl-corpus-caption">13-Flight Real Physical Quadcopter Corpus (0 Synthetic Logs)</h3>
+                <span class="prov-pill">real_blackbox_measured</span>
+              </div>
+              <span class="mono muted">Click any row to inspect trace &middot; ARL b = 250 mean nominal FPR = 1.751%</span>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="bbl-corpus-caption" class="table-wrapper">
+              <table class="data-table" id="bbl-corpus-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Flight ID</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Firmware / MCU</th>
+                    <th scope="col">Frames</th>
+                    <th scope="col">Peak Gyro</th>
+                    <th scope="col">Gaps</th>
+                    <th scope="col">Alarm %</th>
+                    <th scope="col">Root Cause</th>
+                    <th scope="col">Trace Hash</th>
+                  </tr>
+                </thead>
+                <tbody id="bbl-corpus-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ALEPH SILICON PROOF & ELODIN FOUNDRY CAMPAIGN -->
+    <section id="panel-silicon" role="tabpanel" aria-labelledby="tab-silicon" class="panel" hidden>
+      <div class="panel-inner instrument-grid">
+        <aside class="rail" aria-label="Silicon proof and Foundry campaign navigation">
+          <div class="rail-section">
+            <div class="section-head">
+              <h2>STM32H747 Cortex-M7</h2>
+              <span class="prov-pill">cortex_m7_static_verified</span>
+            </div>
+            <dl class="metric-ledger">
+              <div class="ledger-row"><dt>Target Triple</dt><dd class="mono">thumbv7em-none-eabihf</dd></div>
+              <div class="ledger-row"><dt>Flash (.text + .rodata)</dt><dd class="mono sig-nominal" id="m7-flash">13,028 B (1.24%)</dd></div>
+              <div class="ledger-row"><dt>DTCM SRAM (.bss)</dt><dd class="mono sig-nominal" id="m7-sram">3,808 B (2.91%)</dd></div>
+              <div class="ledger-row"><dt>Hot-Loop Stack Frame</dt><dd class="mono sig-pass" id="m7-stack">480 B</dd></div>
+              <div class="ledger-row"><dt>Reachable Panic Symbols</dt><dd class="mono sig-pass" id="m7-panics">0 (link-time proven)</dd></div>
+              <div class="ledger-row"><dt>FPv5-D16 Hardware Ops</dt><dd class="mono" id="m7-vfp">1,055 VFP instrs</dd></div>
+            </dl>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h2>Orin A78AE &amp; Quantization</h2>
+              <span class="prov-pill">host_arm64_uma_measured</span>
+            </div>
+            <dl class="metric-ledger">
+              <div class="ledger-row"><dt>MarginGuard Footprint</dt><dd class="mono">3,816 B (60 lines / 5.82% L1d)</dd></div>
+              <div class="ledger-row"><dt>UMA Contended p50 / p99</dt><dd class="mono sig-pass" id="uma-p99">0.17 / 1.50 us</dd></div>
+              <div class="ledger-row"><dt>UMA Contended Max</dt><dd class="mono sig-pass" id="uma-max">27.21 us (&lt; 125 us)</dd></div>
+              <div class="ledger-row"><dt>INT8 vs FP32 SQNR</dt><dd class="mono sig-nominal" id="int8-sqnr">49.36 dB (2.96x smaller)</dd></div>
+              <div class="ledger-row"><dt>Aleph Linux Target</dt><dd class="mono">aarch64-linux SCHED_FIFO 80</dd></div>
+            </dl>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h2>Elodin Foundry Campaign</h2>
+              <span class="prov-pill">elodin_foundry_verified</span>
+            </div>
+            <p class="rail-note">
+              4-turn natural-English campaign executed against local Elodin Foundry MCP with Auto-Ontology strict estimate-only checking and SHA-256 contract verification.
+            </p>
+            <div class="turn-list" id="foundry-turn-list" role="listbox" aria-label="Foundry campaign turns">
+              <button type="button" class="scenario-btn active" data-turn="1">
+                <span class="sc-title">Turn 1: Estimate-Only Sim</span>
+                <span class="sc-meta mono sig-pass">0 truth leaks</span>
+              </button>
+              <button type="button" class="scenario-btn" data-turn="2">
+                <span class="sc-title">Turn 2: 10-Trial Falsification</span>
+                <span class="sc-meta mono sig-warn">max 1.923 m</span>
+              </button>
+              <button type="button" class="scenario-btn" data-turn="3">
+                <span class="sc-title">Turn 3: 2x2 Ablation + Synth</span>
+                <span class="sc-meta mono sig-nominal">18 filter trials</span>
+              </button>
+              <button type="button" class="scenario-btn" data-turn="4">
+                <span class="sc-title">Turn 4: Independent Verify</span>
+                <span class="sc-meta mono sig-pass">2/2 contracts PASS</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <div class="stage-column">
+          <div class="silicon-top-grid">
+            <div class="stage-card">
+              <div class="stage-header">
+                <div>
+                  <h2>WCET Latency Under 4x64 MiB UMA Contention</h2>
+                  <p class="stage-sub">50,000 iterations on ARM64 UMA compared against Betaflight 8 kHz (125 us) and Aleph 800 Hz (1,250 us) loop budgets.</p>
+                </div>
+                <span class="prov-pill">host_arm64_uma_measured</span>
+              </div>
+              <canvas id="canvas-wcet" width="540" height="250" aria-label="WCET latency percentiles idle versus UMA contention"></canvas>
+              <p class="table-footnote" id="int8-honest-note"></p>
+            </div>
+
+            <div class="stage-card">
+              <div class="stage-header">
+                <div>
+                  <h2>Foundry Verified Corridor Plot</h2>
+                  <p class="stage-sub">Rescued 500 ms FIFO corridor (0.697 m Foundry / 1.072 m real Betaflight SITL) with 0.000 mm nominal regression.</p>
+                </div>
+                <span class="prov-pill">elodin_foundry_verified</span>
+              </div>
+              <figure class="foundry-figure">
+                <img src="assets/foundry_corridor_comparison.png" alt="Elodin Foundry corridor comparison showing FIFO breach and switched Budget-CBLF rescue" width="600" height="360">
+                <figcaption class="mono" id="foundry-receipts">
+                  verify_contract SHA-256: rescued e3bce294c19a... &middot; nominal-dormant d3357005b23b...
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+
+          <div class="stage-card">
+            <div class="stage-header">
+              <div>
+                <h3 id="foundry-turn-heading">Turn 1 Prompt &amp; Tool Verification Output</h3>
+                <p class="stage-sub">Verbatim prompt submitted to Elodin Foundry MCP (workspace <code>aleph_margin_campaign</code>).</p>
+              </div>
+              <span class="badge sig-pass" id="foundry-turn-badge">strict_estimate_only=true</span>
+            </div>
+            <blockquote class="prompt-quote" id="foundry-prompt-text"></blockquote>
+            <div class="foundry-detail-grid" id="foundry-turn-details"></div>
+          </div>
+
+          <div class="tables-stack">
+            <div class="table-card">
+              <div class="table-header">
+                <div>
+                  <h3 id="ablation-caption">2x2 Channel Ablation on Real Betaflight 2026.6.1 SITL</h3>
+                  <span class="prov-pill">elodin_foundry_verified</span>
+                </div>
+                <span class="mono muted">Compiled Rust margin-core</span>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="ablation-caption" class="table-wrapper">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Channel Mask</th>
+                      <th scope="col">Nominal Clean</th>
+                      <th scope="col">FIFO 500 ms</th>
+                      <th scope="col">Motor 0 (-50%)</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ablation-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="table-card">
+              <div class="table-header">
+                <div>
+                  <h3 id="sweep-caption">Foundry 10-Trial Parallel Falsification Sweep</h3>
+                  <span class="prov-pill">elodin_foundry_verified</span>
+                </div>
+                <span class="mono muted">Stall 150..650 ms &times; Mass 1.0x/1.3x</span>
+              </div>
+              <div tabindex="0" role="region" aria-labelledby="sweep-caption" class="table-wrapper">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Run ID</th>
+                      <th scope="col">Stall (ms)</th>
+                      <th scope="col">Mass Scale</th>
+                      <th scope="col">Max |y| (m)</th>
+                      <th scope="col">Corridor</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sweep-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

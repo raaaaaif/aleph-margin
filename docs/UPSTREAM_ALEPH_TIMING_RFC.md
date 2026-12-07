@@ -60,7 +60,7 @@ Move FatFS SD card flush calls (`fsw/sensor-fw/src/blackbox.rs`) off the primary
 
 ### 3.4 Expose Jetson Orin EMC Clock Rate (`fsw/tegrastats-bridge/src/main.rs`)
 
-Read `/sys/kernel/debug/bpmp/debug/clk/emc/rate` (with fallback to `/sys/kernel/debug/clk/emc/clk_rate` or devfreq `cur_freq`) inside `tegrastats-bridge` and publish `tegrastats.emc_mhz` alongside CPU/GPU load. Our standalone `aleph-margin-guard` daemon (`crates/aleph-margin-guard`) implements this reader directly and degrades cleanly to `None` on non-Jetson Linux/macOS hosts.
+Read `/sys/kernel/debug/bpmp/debug/clk/emc/rate` (with fallback to `/sys/kernel/debug/clk/emc/clk_rate` or devfreq `cur_freq`) inside `tegrastats-bridge` and publish `tegrastats.emc_mhz` alongside CPU/GPU load. The standalone `aleph-margin-guard` daemon (`crates/aleph-margin-guard`) implements this reader directly and degrades cleanly to `None` on non-Jetson Linux/macOS hosts.
 
 ## 4. Hardware-in-the-Loop Validation Path
 

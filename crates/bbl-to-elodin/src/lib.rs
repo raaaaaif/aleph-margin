@@ -183,12 +183,11 @@ fn parse_pid_triplet(raw: Option<&&str>, defaults: [f32; 3]) -> [f32; 3] {
 fn parse_motor_bounds(headers: &blackbox_log::Headers<'_>) -> (f32, f32) {
     if let Some(s) = headers.unknown().get("motorOutput") {
         let mut it = s.split(',');
-        if let (Some(a), Some(b)) = (it.next(), it.next()) {
-            if let (Ok(lo), Ok(hi)) = (a.trim().parse::<f32>(), b.trim().parse::<f32>()) {
-                if hi > lo + 10.0 {
-                    return (lo, hi);
-                }
-            }
+        if let (Some(a), Some(b)) = (it.next(), it.next())
+            && let (Ok(lo), Ok(hi)) = (a.trim().parse::<f32>(), b.trim().parse::<f32>())
+            && hi > lo + 10.0
+        {
+            return (lo, hi);
         }
     }
     let lo = headers
@@ -327,44 +326,44 @@ pub fn analyze_bbl_bytes(bytes: &[u8], opts: AnalyzeOptions) -> Result<BblAuditR
                 let t_us = raw_t.saturating_add(t_wrap_offset);
 
                 let mut gyro = [0.0_f32; 3];
-                for i in 0..3 {
-                    if let Some(fi) = fmap.gyro[i] {
-                        if let Some(v) = main.get(fi) {
-                            gyro[i] = val_as_f32(v);
-                        }
+                for (i, slot) in gyro.iter_mut().enumerate() {
+                    if let Some(fi) = fmap.gyro[i]
+                        && let Some(v) = main.get(fi)
+                    {
+                        *slot = val_as_f32(v);
                     }
                 }
 
                 let mut sp = [0.0_f32; 3];
-                for i in 0..3 {
+                for (i, slot) in sp.iter_mut().enumerate() {
                     if let Some(fi) = fmap.setpoint[i] {
                         if let Some(v) = main.get(fi) {
                             // Betaflight setpoint[0..2] is logged in deg/s
-                            sp[i] = match v {
+                            *slot = match v {
                                 MainValue::Rotation(r) => r.get::<radian_per_second>() as f32,
                                 _ => val_as_f32(v) * DEG_TO_RAD,
                             };
                         }
-                    } else if let Some(fi) = fmap.rc_cmd[i] {
-                        if let Some(v) = main.get(fi) {
-                            sp[i] = (val_as_f32(v) / 500.0) * 6.0;
-                        }
+                    } else if let Some(fi) = fmap.rc_cmd[i]
+                        && let Some(v) = main.get(fi)
+                    {
+                        *slot = (val_as_f32(v) / 500.0) * 6.0;
                     }
                 }
 
                 let mut motors = [0.0_f32; 4];
-                for i in 0..4 {
-                    if let Some(fi) = fmap.motor[i] {
-                        if let Some(v) = main.get(fi) {
-                            let raw_m = val_as_f32(v);
-                            motors[i] = ((raw_m - mot_min) / mot_span).clamp(0.0, 1.0);
-                        }
+                for (i, slot) in motors.iter_mut().enumerate() {
+                    if let Some(fi) = fmap.motor[i]
+                        && let Some(v) = main.get(fi)
+                    {
+                        let raw_m = val_as_f32(v);
+                        *slot = ((raw_m - mot_min) / mot_span).clamp(0.0, 1.0);
                     }
                 }
 
                 let applied_torque_norm = if has_pid_terms {
                     let mut tau = [0.0_f32; 3];
-                    for i in 0..3 {
+                    for (i, slot) in tau.iter_mut().enumerate() {
                         let p = fmap.axis_p[i]
                             .and_then(|fi| main.get(fi))
                             .map(val_as_f32)
@@ -378,7 +377,7 @@ pub fn analyze_bbl_bytes(bytes: &[u8], opts: AnalyzeOptions) -> Result<BblAuditR
                             .map(val_as_f32)
                             .unwrap_or(0.0);
                         // Scale Betaflight PID sum (~[-1000, 1000]) into normalized torque scale
-                        tau[i] = (p + d + f) * 1.0e-3;
+                        *slot = (p + d + f) * 1.0e-3;
                     }
                     Some(tau)
                 } else {
@@ -464,16 +463,18 @@ pub fn analyze_bbl_bytes(bytes: &[u8], opts: AnalyzeOptions) -> Result<BblAuditR
     };
 
     // Instantiate unified `#![no_std]` `margin-core` guard
-    let mut cfg = GuardConfig::default();
-    cfg.sample_hz = sample_hz;
-    cfg.nominal_aoi_ms = (dt_p50 * 1e-3 * 1.5).max(1.0);
-    cfg.arl_threshold_b = opts.arl_threshold_b;
-    cfg.block_us = 25_000;
-    cfg.calib_blocks = 20;
-    cfg.pid_gains = gains;
-    cfg.enable_ch1_timing = opts.enable_ch1;
-    cfg.enable_ch2_phase = opts.enable_ch2;
-    cfg.enable_ch3_warp = opts.enable_ch3;
+    let cfg = GuardConfig {
+        sample_hz,
+        nominal_aoi_ms: (dt_p50 * 1e-3 * 1.5).max(1.0),
+        arl_threshold_b: opts.arl_threshold_b,
+        block_us: 25_000,
+        calib_blocks: 20,
+        pid_gains: gains,
+        enable_ch1_timing: opts.enable_ch1,
+        enable_ch2_phase: opts.enable_ch2,
+        enable_ch3_warp: opts.enable_ch3,
+        ..Default::default()
+    };
     let mut guard = MarginGuard::new(cfg);
 
     let t0_us = frames[0].time_us;
@@ -657,9 +658,9 @@ pub fn analyze_bbl_bytes(bytes: &[u8], opts: AnalyzeOptions) -> Result<BblAuditR
     } else {
         let mut best_c = 2usize;
         let mut best_v = 0u64;
-        for c in 2..=5 {
-            if cause_counts[c] > best_v {
-                best_v = cause_counts[c];
+        for (c, &cnt) in cause_counts.iter().enumerate().skip(2).take(4) {
+            if cnt > best_v {
+                best_v = cnt;
                 best_c = c;
             }
         }

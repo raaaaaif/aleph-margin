@@ -21,8 +21,10 @@ pub extern "C" fn wasm_alloc(len: usize) -> *mut u8 {
     ptr
 }
 
+/// # Safety
+/// `ptr` must have been returned by `wasm_alloc(len)` and not previously freed.
 #[unsafe(no_mangle)]
-pub extern "C" fn wasm_free(ptr: *mut u8, len: usize) {
+pub unsafe extern "C" fn wasm_free(ptr: *mut u8, len: usize) {
     if !ptr.is_null() && len > 0 {
         unsafe {
             let _ = Vec::from_raw_parts(ptr, 0, len);
@@ -43,8 +45,11 @@ pub extern "C" fn wasm_result_len() -> usize {
 /// Parse and audit a raw Betaflight `.bbl`/`.bfl` file in browser memory using the exact
 /// compiled Rust `margin-core` + `blackbox-log` engine. Writes UTF-8 JSON into `LAST_RESULT`.
 /// Returns 0 on success, 1 on parse/input error.
+///
+/// # Safety
+/// `ptr` must point to a valid readable buffer of at least `len` bytes in WASM linear memory.
 #[unsafe(no_mangle)]
-pub extern "C" fn analyze_bbl_wasm(
+pub unsafe extern "C" fn analyze_bbl_wasm(
     ptr: *const u8,
     len: usize,
     arl_b: f32,
@@ -63,7 +68,7 @@ pub extern "C" fn analyze_bbl_wasm(
         enable_ch2: enable_ch2 != 0,
         enable_ch3: enable_ch3 != 0,
         max_trace_points: 320,
-        max_frames: 200_000,
+        max_frames: 1_000_000,
     };
     match analyze_bbl_bytes(slice, opts) {
         Ok(report) => match serde_json::to_vec(&report) {
@@ -89,10 +94,12 @@ pub extern "C" fn analyze_bbl_wasm(
 /// between `wasm32`, native `arm64`, and Aleph `aarch64`.
 #[unsafe(no_mangle)]
 pub extern "C" fn verify_cross_silicon_vector_hash(arl_b: f32) -> u64 {
-    let mut cfg = GuardConfig::default();
-    cfg.sample_hz = 800.0;
-    cfg.nominal_aoi_ms = 6.0;
-    cfg.arl_threshold_b = arl_b;
+    let cfg = GuardConfig {
+        sample_hz: 800.0,
+        nominal_aoi_ms: 6.0,
+        arl_threshold_b: arl_b,
+        ..Default::default()
+    };
     let mut guard = MarginGuard::new(cfg);
 
     for k in 0..2_000u64 {

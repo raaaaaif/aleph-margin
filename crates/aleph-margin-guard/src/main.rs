@@ -39,13 +39,13 @@ fn read_orin_emc_mhz() -> Option<f32> {
         "/sys/class/devfreq/17000000.ga10b/cur_freq",
     ];
     for path in candidates {
-        if let Ok(raw) = fs::read_to_string(path) {
-            if let Ok(hz) = raw.trim().parse::<f64>() {
-                if hz > 1_000_000.0 {
-                    return Some((hz / 1_000_000.0) as f32);
-                } else if hz > 50.0 {
-                    return Some(hz as f32);
-                }
+        if let Ok(raw) = fs::read_to_string(path)
+            && let Ok(hz) = raw.trim().parse::<f64>()
+        {
+            if hz > 1_000_000.0 {
+                return Some((hz / 1_000_000.0) as f32);
+            } else if hz > 50.0 {
+                return Some(hz as f32);
             }
         }
     }
@@ -59,12 +59,12 @@ fn read_orin_gpu_load_pct() -> Option<f32> {
         "/sys/devices/platform/17000000.ga10b/load",
     ];
     for path in candidates {
-        if let Ok(raw) = fs::read_to_string(path) {
-            if let Ok(permille) = raw.trim().parse::<f32>() {
-                // Tegra GPU load sysfs reports 0..1000 (tenths of a percent)
-                let pct = if permille > 100.0 { permille / 10.0 } else { permille };
-                return Some(pct.clamp(0.0, 100.0));
-            }
+        if let Ok(raw) = fs::read_to_string(path)
+            && let Ok(permille) = raw.trim().parse::<f32>()
+        {
+            // Tegra GPU load sysfs reports 0..1000 (tenths of a percent)
+            let pct = if permille > 100.0 { permille / 10.0 } else { permille };
+            return Some(pct.clamp(0.0, 100.0));
         }
     }
     None
@@ -87,10 +87,12 @@ fn run_self_test(db_addr: &str, arl_b: f32) -> ExitCode {
     let emc = read_orin_emc_mhz();
     let gpu = read_orin_gpu_load_pct();
 
-    let mut cfg = GuardConfig::default();
-    cfg.sample_hz = 800.0;
-    cfg.nominal_aoi_ms = 6.0;
-    cfg.arl_threshold_b = arl_b;
+    let cfg = GuardConfig {
+        sample_hz: 800.0,
+        nominal_aoi_ms: 6.0,
+        arl_threshold_b: arl_b,
+        ..Default::default()
+    };
     let mut guard = MarginGuard::new(cfg);
 
     let ticks = 2_000u64;
@@ -163,10 +165,12 @@ fn run_self_test(db_addr: &str, arl_b: f32) -> ExitCode {
 }
 
 fn run_daemon(db_addr: &str, sample_hz: f32, arl_b: f32, max_ticks: Option<u64>) -> ExitCode {
-    let mut cfg = GuardConfig::default();
-    cfg.sample_hz = sample_hz;
-    cfg.nominal_aoi_ms = 6.0;
-    cfg.arl_threshold_b = arl_b;
+    let cfg = GuardConfig {
+        sample_hz,
+        nominal_aoi_ms: 6.0,
+        arl_threshold_b: arl_b,
+        ..Default::default()
+    };
     let mut guard = MarginGuard::new(cfg);
 
     let period = Duration::from_secs_f64(1.0 / (sample_hz.max(10.0) as f64));
@@ -185,16 +189,16 @@ fn run_daemon(db_addr: &str, sample_hz: f32, arl_b: f32, max_ticks: Option<u64>)
     );
 
     loop {
-        if let Some(lim) = max_ticks {
-            if tick >= lim {
-                break;
-            }
+        if let Some(lim) = max_ticks
+            && tick >= lim
+        {
+            break;
         }
         let t_loop = Instant::now();
         let t_us = now_us();
 
         // Poll Orin EMC + GPU load at ~10 Hz (never blocking the 800 Hz hot loop)
-        if tick % 80 == 0 {
+        if tick.is_multiple_of(80) {
             emc_cached = read_orin_emc_mhz();
             gpu_cached = read_orin_gpu_load_pct();
         }
@@ -212,7 +216,7 @@ fn run_daemon(db_addr: &str, sample_hz: f32, arl_b: f32, max_ticks: Option<u64>)
             gpu_load_pct: gpu_cached,
         });
 
-        if tick % (sample_hz as u64).max(1) == 0 {
+        if tick.is_multiple_of((sample_hz as u64).max(1)) {
             println!(
                 "{{\"tick\":{},\"time_us\":{},\"aoi_ms\":{:.2},\"sr_wealth\":{:.2},\"cause\":\"{}\",\"emc_mhz\":{},\"hash\":\"0x{:016x}\"}}",
                 tick,
