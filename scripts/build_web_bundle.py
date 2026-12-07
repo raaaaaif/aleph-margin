@@ -23,6 +23,8 @@ def main() -> None:
     m7 = json.loads((EVIDENCE / "cortex_m7_footprint.json").read_text())
     wcet = json.loads((EVIDENCE / "wcet_uma_bench.json").read_text())
     foundry = json.loads((EVIDENCE / "foundry_ablation_synthesis.json").read_text())
+    formal = json.loads((EVIDENCE / "formal_safety_proof.json").read_text())
+    rust_imp = json.loads((EVIDENCE / "rust_impeller_live_audit.json").read_text())
 
     # Build compact flight list (keeps trace points + metrics, drops redundant fields)
     compact_flights = []
@@ -83,6 +85,8 @@ def main() -> None:
         "cortex_m7": m7,
         "wcet_uma": wcet,
         "foundry": foundry,
+        "formal_safety": formal,
+        "rust_impeller_live": rust_imp,
         "samples": [
             {
                 "id": "sitl_emitted_blackbox",

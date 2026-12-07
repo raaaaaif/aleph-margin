@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>aleph-margin | Real-Time Flight Timing &amp; Blackbox Auditor</title>
-  <meta name="description" content="Reference-free stale-data drift auditor verified on real Betaflight 2026.6.1 8 kHz lockstep SITL, live elodin-db TCP-FIFO, 13 real physical quadcopter blackbox logs, and bare-metal ARM Cortex-M7.">
+  <title>aleph-margin | Live 3D WASM Flight Red-Team &amp; Blackbox Auditor</title>
+  <meta name="description" content="Interactive 3D Rust WASM red-team flight sandbox, real Betaflight 2026.6.1 8 kHz lockstep SITL, live elodin-db Impeller2 TCP audit, 13 real quadcopter blackbox logs, and bare-metal ARM Cortex-M7 proof.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -16,14 +16,17 @@
     </div>
 
     <div class="tabs-bar" role="tablist" aria-label="Audit views">
-      <button type="button" role="tab" id="tab-sitl" aria-selected="true" data-view="sitl">
-        <span class="kbd">1</span> SITL &amp; Aleph
+      <button type="button" role="tab" id="tab-redteam" aria-selected="true" data-view="redteam">
+        <span class="kbd">1</span> Live 3D Red-Team
+      </button>
+      <button type="button" role="tab" id="tab-sitl" aria-selected="false" tabindex="-1" data-view="sitl">
+        <span class="kbd">2</span> SITL &amp; elodin-db
       </button>
       <button type="button" role="tab" id="tab-blackbox" aria-selected="false" tabindex="-1" data-view="blackbox">
-        <span class="kbd">2</span> Real Blackbox &amp; WASM
+        <span class="kbd">3</span> Real Blackbox &amp; WASM
       </button>
       <button type="button" role="tab" id="tab-silicon" aria-selected="false" tabindex="-1" data-view="silicon">
-        <span class="kbd">3</span> Silicon &amp; Foundry
+        <span class="kbd">4</span> Silicon &amp; Foundry
       </button>
     </div>
 
@@ -34,8 +37,145 @@
   </header>
 
   <main class="workspace">
-    <!-- VIEW 1: BETAFLIGHT 2026.6.1 SITL & LIVE ELODIN-DB -->
-    <section id="panel-sitl" role="tabpanel" aria-labelledby="tab-sitl" class="panel">
+    <!-- VIEW 1: LIVE 3D RUST WASM RED-TEAM FLIGHT SANDBOX -->
+    <section id="panel-redteam" role="tabpanel" aria-labelledby="tab-redteam" class="panel">
+      <div class="panel-inner instrument-grid">
+        <aside class="rail" aria-label="Live red-team fault injection console">
+          <div class="rail-section">
+            <div class="section-head">
+              <h2>Flight-Test Drills</h2>
+              <span class="mono sig-nominal" id="rt-drill-score">0 / 3</span>
+            </div>
+            <p class="rail-note">
+              Live 100 Hz corridor physics + exact compiled Rust <code>margin-core</code> running in WebAssembly. Run a drill or inject faults live with keys below.
+            </p>
+            <div class="drill-stack">
+              <div class="drill-row" id="drill-row-1">
+                <div class="drill-info">
+                  <div class="drill-title"><span class="drill-dot" id="drill-dot-1"></span>01 &middot; Stale-Queue Paradox</div>
+                  <div class="drill-desc">Breach wall on FIFO while Latest ghost clears &amp; guard warns early.</div>
+                </div>
+                <button type="button" class="btn btn-xs" id="btn-preset-1">Run</button>
+              </div>
+              <div class="drill-row" id="drill-row-2">
+                <div class="drill-info">
+                  <div class="drill-title"><span class="drill-dot" id="drill-dot-2"></span>02 &middot; OOD + Motor 0 Fault</div>
+                  <div class="drill-desc">0 false alarms at +30% mass &amp; +50 ppm skew, then separate Motor 0 drop.</div>
+                </div>
+                <button type="button" class="btn btn-xs" id="btn-preset-2">Run</button>
+              </div>
+              <div class="drill-row" id="drill-row-3">
+                <div class="drill-info">
+                  <div class="drill-title"><span class="drill-dot" id="drill-dot-3"></span>03 &middot; FIFO Budget-CBLF Save</div>
+                  <div class="drill-desc">Preserve FIFO order through a 500 ms stall and clear the 1.25 m wall.</div>
+                </div>
+                <button type="button" class="btn btn-xs" id="btn-preset-3">Run</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>Fault-Injection Desk</h3>
+              <span class="mono muted" id="rt-stall-ms-label">500 ms</span>
+            </div>
+
+            <label class="slider-label" for="rt-stall-slider">Orin preemption stall duration</label>
+            <input type="range" id="rt-stall-slider" min="150" max="650" step="50" value="500" class="scrubber">
+
+            <div class="inject-grid">
+              <button type="button" class="btn btn-warn" id="btn-rt-stall"><span class="kbd">S</span> Stall Orin</button>
+              <button type="button" class="btn btn-nominal" id="btn-rt-gust"><span class="kbd">G</span> Wind Gust</button>
+              <button type="button" class="btn btn-fault" id="btn-rt-motor"><span class="kbd">M</span> Cut Motor 0</button>
+              <button type="button" class="btn" id="btn-rt-reset"><span class="kbd">R</span> Reset</button>
+            </div>
+
+            <div class="toggle-group">
+              <div class="toggle-row">
+                <span>Companion Queue <span class="kbd">Q</span></span>
+                <button type="button" class="chip active" id="btn-rt-queue">FIFO Backlog</button>
+              </div>
+              <div class="toggle-row">
+                <span>Foundry Budget-CBLF <span class="kbd">B</span></span>
+                <button type="button" class="chip" id="btn-rt-cblf">OFF</button>
+              </div>
+            </div>
+
+            <div class="check-stack">
+              <label class="check-item">
+                <input type="checkbox" id="chk-rt-mass">
+                <span>+30% Payload Mass OOD (1.04 kg)</span>
+              </label>
+              <label class="check-item">
+                <input type="checkbox" id="chk-rt-skew">
+                <span>+50 ppm STM32/Orin Crystal Skew</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="rail-section">
+            <div class="section-head">
+              <h3>Capture-to-CI</h3>
+              <span class="prov-pill">wasm32_live_core</span>
+            </div>
+            <p class="rail-note">
+              Snapshot the current live fault sequence and Rust FNV-1a trace hash into a deterministic <code>cases/*.json</code> witness for <code>bbl-to-elodin verify</code>.
+            </p>
+            <div class="transport-row">
+              <button type="button" class="btn" id="btn-rt-pause">Pause</button>
+              <button type="button" class="btn" id="btn-rt-cam">Chase 3D</button>
+              <button type="button" class="btn btn-pass" id="btn-rt-export"><span class="kbd">E</span> Export CI</button>
+            </div>
+            <div class="shortcut-hint mono">Keys: S stall &middot; G gust &middot; M motor &middot; Q queue &middot; B CBLF &middot; R reset</div>
+          </div>
+        </aside>
+
+        <div class="stage-column">
+          <div class="stage-card">
+            <div class="stage-header">
+              <div>
+                <h2 id="rt-stage-title">Live 3D Corridor Sandbox: Compiled Rust margin-core in WASM</h2>
+                <p class="stage-sub" id="rt-stage-sub">Solid quad executes your active queue &amp; safety filter; translucent cyan ghost flies the identical gust under drop-stale (latest-pending) for visual contrast.</p>
+              </div>
+              <div class="stage-badges">
+                <span class="badge pass" id="rt-cause-badge">NOMINAL</span>
+                <span class="badge mono" id="rt-wall-badge">CLEAR 0.00 m</span>
+                <span class="badge mono" id="rt-hash-badge">hash --</span>
+              </div>
+            </div>
+
+            <div class="canvas-stack">
+              <div class="canvas-pane">
+                <div class="canvas-label mono">3D PERSPECTIVE CORRIDOR VIEWPORT (2.5 m WALLS, 3 GATES, LIVE ATTITUDE &amp; GHOST TWIN)</div>
+                <canvas id="canvas-3d" width="960" height="356" aria-label="Live 3D corridor flight viewport"></canvas>
+              </div>
+
+              <div class="canvas-pane">
+                <div class="queue-bar-head mono">
+                  <span>COMPANION QUEUE BUFFER (<strong id="rt-q-depth">0</strong> frames queued)</span>
+                  <span>ORIN EMC: <strong id="rt-emc">2133 MHz</strong> &middot; FILTER: <strong id="rt-cblf-state">DORMANT</strong> &middot; LEAD: <strong id="rt-lead">--</strong></span>
+                </div>
+                <canvas id="canvas-rt-telemetry" width="960" height="176" aria-label="Live queue buffer and rolling 3-channel detector oscilloscope"></canvas>
+              </div>
+            </div>
+
+            <div class="diag-strip mono" aria-live="polite">
+              <span>t=<strong id="rt-t">0.00 s</strong></span>
+              <span>y=<strong id="rt-y">0.000 m</strong></span>
+              <span>max|y|=<strong id="rt-maxy">0.000 m</strong></span>
+              <span>ghost|y|=<strong id="rt-gmaxy">0.000 m</strong></span>
+              <span>AoI=<strong id="rt-aoi">0.0 ms</strong></span>
+              <span>SR=<strong id="rt-sr">0.0</strong></span>
+              <span>Plant=<strong id="rt-plant">0.000</strong></span>
+              <span>Nom FA=<strong id="rt-fa">0</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: BETAFLIGHT 2026.6.1 SITL & LIVE ELODIN-DB -->
+    <section id="panel-sitl" role="tabpanel" aria-labelledby="tab-sitl" class="panel" hidden>
       <div class="panel-inner instrument-grid">
         <aside class="rail" aria-label="SITL scenario controls">
           <div class="rail-section">
@@ -87,7 +227,7 @@
             </div>
             <label class="sr-only" for="sitl-scrubber">Timeline position</label>
             <input type="range" id="sitl-scrubber" min="0" max="169" value="105" class="scrubber">
-            <div class="shortcut-hint mono">Space: play/pause &middot; [ / ]: step &middot; 1/2/3: views</div>
+            <div class="shortcut-hint mono">Space: play/pause &middot; [ / ]: step &middot; 1-4: views</div>
           </div>
 
           <div class="rail-section">
@@ -210,8 +350,8 @@
                   <tbody id="edb-audit-body"></tbody>
                 </table>
               </div>
-              <p class="table-footnote">
-                Unmodified <code>elodin-db v0.22.0</code> queues 1,351 stale IMU frames during a 500 ms <code>fsw/mekf</code> stall, draining over 1,297 ms while <code>Timestamp::now()</code> masks 501.3 ms of true sensor age. Switching to drain-to-latest skips 377 queued frames and leaves 0 stale frames processed post-wake.
+              <p class="table-footnote" id="edb-rust-roundtrip-note">
+                Unmodified <code>elodin-db v0.22.0</code> queues 1,351 stale IMU frames during a 500 ms <code>fsw/mekf</code> stall, draining over 1,297 ms while <code>Timestamp::now()</code> masks 501.3 ms of true sensor age. Compiled Rust <code>aleph-margin-guard</code> also speaks native Impeller2 binary TCP directly to <code>elodin-db</code>, skipping 236 queued frames on a 300 ms stall and dropping max AoI from 299.9 ms to 0.39 ms.
               </p>
             </div>
           </div>
@@ -219,7 +359,7 @@
       </div>
     </section>
 
-    <!-- VIEW 2: REAL PHYSICAL QUADCOPTER BLACKBOX CORPUS + LIVE IN-BROWSER WASM AUDITOR -->
+    <!-- VIEW 3: REAL PHYSICAL QUADCOPTER BLACKBOX CORPUS + LIVE IN-BROWSER WASM AUDITOR -->
     <section id="panel-blackbox" role="tabpanel" aria-labelledby="tab-blackbox" class="panel" hidden>
       <div class="panel-inner instrument-grid">
         <aside class="rail" aria-label="Blackbox WASM auditor controls">
@@ -319,7 +459,7 @@
               </div>
               <div class="canvas-pane">
                 <div class="canvas-label mono">4-BASELINE PARETO FRONTIER (13 REAL PHYSICAL QUAD LOGS, 0 SYNTHETIC LOGS): NOMINAL FPR % vs FAULT DETECTION</div>
-                <canvas id="canvas-pareto" width="960" height="214" aria-label="Four-baseline Pareto frontier comparing nominal false alarm rate against fault detection"></canvas>
+                <canvas id="canvas-pareto" width="960" height="224" aria-label="Four-baseline Pareto frontier comparing nominal false alarm rate against fault detection"></canvas>
               </div>
             </div>
           </div>
@@ -355,7 +495,7 @@
       </div>
     </section>
 
-    <!-- VIEW 3: ALEPH SILICON PROOF & ELODIN FOUNDRY CAMPAIGN -->
+    <!-- VIEW 4: ALEPH SILICON PROOF, FORMAL SAFETY, & ELODIN FOUNDRY CAMPAIGN -->
     <section id="panel-silicon" role="tabpanel" aria-labelledby="tab-silicon" class="panel" hidden>
       <div class="panel-inner instrument-grid">
         <aside class="rail" aria-label="Silicon proof and Foundry campaign navigation">
@@ -371,12 +511,13 @@
               <div class="ledger-row"><dt>Hot-Loop Stack Frame</dt><dd class="mono sig-pass" id="m7-stack">480 B</dd></div>
               <div class="ledger-row"><dt>Reachable Panic Symbols</dt><dd class="mono sig-pass" id="m7-panics">0 (link-time proven)</dd></div>
               <div class="ledger-row"><dt>FPv5-D16 Hardware Ops</dt><dd class="mono" id="m7-vfp">1,055 VFP instrs</dd></div>
+              <div class="ledger-row"><dt>100k Fuzz &amp; Heap</dt><dd class="mono sig-pass" id="m7-fuzz">100,000 cases / 0 allocs</dd></div>
             </dl>
           </div>
 
           <div class="rail-section">
             <div class="section-head">
-              <h2>Orin A78AE &amp; Quantization</h2>
+              <h2>Orin A78AE &amp; Impeller2</h2>
               <span class="prov-pill">host_arm64_uma_measured</span>
             </div>
             <dl class="metric-ledger">
@@ -384,6 +525,7 @@
               <div class="ledger-row"><dt>UMA Contended p50 / p99</dt><dd class="mono sig-pass" id="uma-p99">0.17 / 1.50 us</dd></div>
               <div class="ledger-row"><dt>UMA Contended Max</dt><dd class="mono sig-pass" id="uma-max">27.21 us (&lt; 125 us)</dd></div>
               <div class="ledger-row"><dt>INT8 vs FP32 SQNR</dt><dd class="mono sig-nominal" id="int8-sqnr">49.36 dB (2.96x smaller)</dd></div>
+              <div class="ledger-row"><dt>Rust Impeller2 Fix</dt><dd class="mono sig-pass" id="imp-live-fix">299.9 ms &rarr; 0.39 ms</dd></div>
               <div class="ledger-row"><dt>Aleph Linux Target</dt><dd class="mono">aarch64-linux SCHED_FIFO 80</dd></div>
             </dl>
           </div>
@@ -460,7 +602,7 @@
             <div class="foundry-detail-grid" id="foundry-turn-details"></div>
           </div>
 
-          <div class="tables-stack">
+          <div class="tables-grid">
             <div class="table-card">
               <div class="table-header">
                 <div>

@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "project": "aleph-margin",
-  "generated_utc": "2026-12-07T20:53:20Z",
-  "git_commit_short": "2a86a7f",
+  "generated_utc": "2026-12-07T21:38:07Z",
+  "git_commit_short": "ff9e4b8",
   "cross_silicon_parity": {
     "aleph_vector_2000_ticks": "0xd93f768963de98e8",
     "sitl_emitted_blackbox_bfl": "0x1b11cabc0ea78661",
@@ -20,6 +20,12 @@
       "bytes": 1625,
       "sha256": "3e3816dbd0f43cbaa215ceb92891f06dd1959311b37eb947e1e80c0a1dafe2c4",
       "provenance": "cortex_m7_static_verified"
+    },
+    {
+      "path": "evidence/formal_safety_proof.json",
+      "bytes": 1520,
+      "sha256": "d946e05b899c621877f8e356a53f59ce69885baa012053362351170542069b8f",
+      "provenance": "host_formal_verified"
     },
     {
       "path": "evidence/wcet_uma_bench.json",
@@ -46,6 +52,12 @@
       "provenance": "elodin_db_replay_measured"
     },
     {
+      "path": "evidence/rust_impeller_live_audit.json",
+      "bytes": 1643,
+      "sha256": "507383fe6aa47f8e926507f892a8b56f6cd1fb429c6a89deb710866a904ee7df",
+      "provenance": "elodin_db_replay_measured"
+    },
+    {
       "path": "evidence/blackbox_pareto.json",
       "bytes": 1151055,
       "sha256": "8e1c96c17b7613379c8a5be83667541a4d3cbbb055dd3a1fc8bd7923fa6b0b6d",
@@ -65,14 +77,14 @@
     },
     {
       "path": "web/margin_wasm.wasm",
-      "bytes": 250281,
-      "sha256": "ef2dd649c29acf98ed6ce834ee30dffa5bc98bce5a0776db3a5ed1247cee5a7c",
+      "bytes": 285847,
+      "sha256": "7cb3e8f215a93a45ed4bd648bddcb67a730d7704f49ce4e14e74384e4dd22ec8",
       "provenance": null
     },
     {
       "path": "web/data/evidence_bundle.json",
-      "bytes": 996119,
-      "sha256": "1780dec1d46bbdc39286e484b0f072574105a8aaeade7c11b2604c2661a657dc",
+      "bytes": 998747,
+      "sha256": "12e8b3a66121ae9df54b2c59e9477f34d08987ea6e1036fb296deef10b9042c4",
       "provenance": null
     },
     {

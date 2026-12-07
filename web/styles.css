@@ -832,6 +832,135 @@ canvas {
   word-break: break-all;
 }
 
+/* Live 3D Red-Team Fault Console */
+.drill-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  background: var(--bg-stage);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.drill-row.cleared {
+  border-color: rgba(136, 222, 159, 0.48);
+  background: rgba(136, 222, 159, 0.06);
+}
+
+.drill-info {
+  min-width: 0;
+}
+
+.drill-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.drill-desc {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+  line-height: 1.3;
+}
+
+.drill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.drill-dot.cleared {
+  background: var(--sig-pass);
+}
+
+.btn-xs {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.inject-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.btn-warn {
+  border-color: rgba(255, 111, 30, 0.55);
+  color: var(--sig-warn);
+}
+
+.btn-nominal {
+  border-color: rgba(105, 179, 191, 0.55);
+  color: var(--sig-nominal);
+}
+
+.btn-fault {
+  border-color: rgba(233, 75, 20, 0.55);
+  color: var(--sig-fault);
+}
+
+.btn-fault.engaged {
+  background: rgba(233, 75, 20, 0.22);
+  border-color: var(--sig-fault);
+  color: var(--ink-primary);
+}
+
+.btn-pass {
+  border-color: rgba(136, 222, 159, 0.55);
+  color: var(--sig-pass);
+}
+
+.toggle-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.queue-bar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  margin-bottom: 5px;
+}
+
+.queue-bar-head strong {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
 /* Responsive Adaptations */
 @media (max-width: 1120px) {
   .instrument-grid {

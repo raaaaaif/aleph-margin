@@ -1,16 +1,20 @@
 //! Browser WebAssembly (`wasm32-unknown-unknown`) build of `margin-core` + pure-Rust
-//! `blackbox-log` `.bbl`/`.bfl` decoder.
+//! `blackbox-log` `.bbl`/`.bfl` decoder + real-time 100 Hz closed-loop Red-Team corridor sandbox.
 //!
 //! Exports a minimal zero-glue raw WASM ABI loaded directly via native browser
 //! `WebAssembly.instantiateStreaming` with zero bundler or `wasm-bindgen` requirement.
 //! Guarantees bit-identical `trace_hash_hex` to native `bbl-to-elodin` and `aleph-margin-guard`.
 
+mod live_sim;
+
 use bbl_to_elodin::{AnalyzeOptions, analyze_bbl_bytes};
+use live_sim::LiveCorridorSim;
 use margin_core::{GuardConfig, MarginGuard, SampleInput};
 use std::cell::RefCell;
 
 thread_local! {
     static LAST_RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static LIVE_SIM: RefCell<Option<LiveCorridorSim>> = const { RefCell::new(None) };
 }
 
 #[unsafe(no_mangle)]
@@ -125,6 +129,87 @@ pub extern "C" fn verify_cross_silicon_vector_hash(arl_b: f32) -> u64 {
         });
     }
     guard.trace_hash()
+}
+
+fn with_sim<F: FnOnce(&mut LiveCorridorSim)>(f: F) {
+    LIVE_SIM.with(|cell| {
+        let mut opt = cell.borrow_mut();
+        let sim = opt.get_or_insert_with(LiveCorridorSim::new);
+        f(sim);
+    });
+}
+
+fn write_sim_snapshot() {
+    with_sim(|sim| {
+        if let Ok(bytes) = serde_json::to_vec(&sim.snapshot()) {
+            set_result(&bytes);
+        }
+    });
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_reset(
+    queue_mode: u32,
+    budget_cblf: u32,
+    mass_ood: u32,
+    skew_50ppm: u32,
+) {
+    with_sim(|sim| {
+        sim.reset(queue_mode, budget_cblf != 0, mass_ood != 0, skew_50ppm != 0);
+    });
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_set_config(
+    queue_mode: u32,
+    budget_cblf: u32,
+    mass_ood: u32,
+    skew_50ppm: u32,
+) {
+    with_sim(|sim| {
+        sim.set_config(queue_mode, budget_cblf != 0, mass_ood != 0, skew_50ppm != 0);
+    });
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_inject_stall(duration_ms: u32) {
+    with_sim(|sim| sim.inject_stall(duration_ms));
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_inject_gust(duration_ms: u32, force_n: f32) {
+    with_sim(|sim| sim.inject_gust(duration_ms, force_n));
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_set_motor0_fault(active: u32) {
+    with_sim(|sim| sim.set_motor0_fault(active != 0));
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_trigger_preset(preset_id: u32) {
+    with_sim(|sim| sim.trigger_preset(preset_id));
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_step(n_ticks: u32) {
+    with_sim(|sim| sim.step_ticks(n_ticks));
+    write_sim_snapshot();
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sim_export_ci_case() {
+    with_sim(|sim| {
+        if let Ok(bytes) = serde_json::to_vec_pretty(&sim.export_ci_case()) {
+            set_result(&bytes);
+        }
+    });
 }
 
 fn set_result(bytes: &[u8]) {

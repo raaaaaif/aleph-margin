@@ -23,7 +23,8 @@ echo "=== [6/8] Frozen Capture-to-CI regression suite (cases/) ==="
 CARGO_HTTP_CAINFO="${SSL_CERT_FILE:-}" cargo run --release -p bbl-to-elodin -- verify --cases-dir cases
 
 echo "=== [7/8] Build margin-wasm + bit-exact cross-silicon parity check (wasm32 == native arm64) ==="
-CARGO_HTTP_CAINFO="${SSL_CERT_FILE:-}" cargo build -p margin-wasm --target wasm32-unknown-unknown --release
+RUSTFLAGS="--remap-path-prefix=${ROOT}=/aleph-margin --remap-path-prefix=${HOME}=/build" \
+  CARGO_HTTP_CAINFO="${SSL_CERT_FILE:-}" cargo build -p margin-wasm --target wasm32-unknown-unknown --release
 cp target/wasm32-unknown-unknown/release/margin_wasm.wasm web/margin_wasm.wasm
 python3 scripts/build_web_bundle.py
 
@@ -54,6 +55,30 @@ const fs = require("fs");
     console.log(`  BIT-EXACT: ${sample} -> ${json.trace_hash_hex} (${json.frames_decoded} frames)`);
   }
   console.log(`  BIT-EXACT: 2000-tick Aleph vector -> ${vecHash}`);
+
+  // Verify Live 3D Red-Team Rust WASM Flight-Test Drills (0/3 -> 3/3) + CI Export
+  const readRes = () => JSON.parse(
+    Buffer.from(new Uint8Array(e.memory.buffer, e.wasm_result_ptr(), e.wasm_result_len())).toString("utf8")
+  );
+  const stepN = (n) => {
+    for (let i = 0; i < n; i += 10) e.sim_step(Math.min(10, n - i));
+    return readRes();
+  };
+  e.sim_trigger_preset(1);
+  const d1 = stepN(350);
+  e.sim_trigger_preset(2);
+  const d2 = stepN(350);
+  e.sim_trigger_preset(3);
+  const d3 = stepN(350);
+  if (!d1.drills.d1_paradox || !d2.drills.d2_ood_zero_fa || !d2.drills.d2_motor_sep || !d3.drills.d3_fifo_rescued) {
+    throw new Error(`Live 3D Red-Team drills failed: ${JSON.stringify({ d1: d1.drills, d2: d2.drills, d3: d3.drills })}`);
+  }
+  e.sim_export_ci_case();
+  const ciCase = readRes();
+  if (!ciCase.case_id || !ciCase.expected_root_cause || !ciCase.expected_trace_hash_hex) {
+    throw new Error("sim_export_ci_case returned invalid JSON");
+  }
+  console.log(`  RED-TEAM WASM DRILLS: 3/3 PASS (D1 breach=${d1.max_abs_y_m.toFixed(3)}m vs ghost=${d1.ghost_max_abs_y_m.toFixed(3)}m, D2 motor plant=${d2.plant_score.toFixed(2)}, D3 rescue=${d3.max_abs_y_m.toFixed(3)}m)`);
 })();
 EOF
 
@@ -70,10 +95,12 @@ from pathlib import Path
 root = Path(".")
 targets = [
     "evidence/cortex_m7_footprint.json",
+    "evidence/formal_safety_proof.json",
     "evidence/wcet_uma_bench.json",
     "evidence/sitl_campaigns.json",
     "evidence/sitl_emitted_blackbox.bfl",
     "evidence/elodin_db_tcp_audit.json",
+    "evidence/rust_impeller_live_audit.json",
     "evidence/blackbox_pareto.json",
     "evidence/foundry_ablation_synthesis.json",
     "blackbox_corpus/MANIFEST.json",

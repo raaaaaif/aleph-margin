@@ -1,4 +1,4 @@
-/* aleph-margin interactive telemetry and WebAssembly blackbox auditor */
+/* aleph-margin interactive 3D WASM red-team sandbox, SITL telemetry, and blackbox auditor */
 
 (() => {
   "use strict";
@@ -73,7 +73,25 @@
   const state = {
     bundle: null,
     wasm: null,
-    activeView: "sitl",
+    activeView: "redteam",
+    // View 1: Live 3D Red-Team Rust WASM Sandbox
+    rt: {
+      running: true,
+      camMode: "chase", // "chase" | "overhead"
+      queueMode: 0, // 0 = FIFO, 1 = Drop-Stale
+      budgetCblf: false,
+      massOod: false,
+      skew50ppm: false,
+      motor0Fault: false,
+      stallMs: 500,
+      snap: null,
+      history: [],
+      trail: [],
+      ghostTrail: [],
+      lastFrameMs: 0,
+      accMs: 0,
+    },
+    // View 2: Pre-recorded Real Betaflight SITL
     activeScenario: "type2_fifo_500ms",
     suiteFilter: "all",
     frameIdx: 105,
@@ -86,11 +104,13 @@
       "type2_fifo_500ms",
       "type2_fifo_500ms_rescued",
     ]),
+    // View 3: Blackbox WASM
     activeBblReport: null,
     activeBblMeta: null,
     lastRawBblBytes: null,
     lastRawBblName: null,
     lastExpectedNativeHash: null,
+    // View 4: Silicon & Foundry
     activeTurn: "1",
   };
 
@@ -128,6 +148,14 @@
     return { ctx, w: cssW, h: cssH };
   }
 
+  function readWasmResultJson() {
+    const e = state.wasm;
+    const ptr = e.wasm_result_ptr();
+    const len = e.wasm_result_len();
+    const txt = new TextDecoder("utf-8").decode(new Uint8Array(e.memory.buffer, ptr, len));
+    return JSON.parse(txt);
+  }
+
   /* ======================== WASM LOADER ======================== */
   async function loadWasm() {
     const dot = $("parity-dot");
@@ -162,76 +190,686 @@
         dot.className = "status-dot fault";
         txt.textContent = `HASH MISMATCH ${hex}`;
       }
+
+      initRedTeamSim();
     } catch (err) {
       dot.className = "status-dot fault";
       txt.textContent = `WASM unavailable (${err.message})`;
     }
   }
 
-  function runWasmBblBytes(bytes, label, expectedNativeHash) {
-    const errBox = $("wasm-error-box");
-    errBox.hidden = true;
-    errBox.textContent = "";
+  /* ======================== VIEW 1: LIVE 3D RED-TEAM SANDBOX ======================== */
+  function syncRedTeamButtonsFromSnap(s) {
+    if (!s) return;
+    state.rt.queueMode = s.queue_mode;
+    state.rt.budgetCblf = s.budget_cblf_armed;
+    state.rt.massOod = s.mass_ood;
+    state.rt.skew50ppm = s.skew_50ppm;
+    state.rt.motor0Fault = s.motor0_fault;
 
-    if (!state.wasm) {
-      errBox.textContent = "WASM module is not loaded yet. Serve web/ over HTTP to instantiate margin_wasm.wasm.";
-      errBox.hidden = false;
+    const qBtn = $("btn-rt-queue");
+    qBtn.textContent = s.queue_mode === 0 ? "FIFO Backlog" : "Drop-Stale (Latest)";
+    qBtn.className = s.queue_mode === 0 ? "chip active" : "chip";
+
+    const bBtn = $("btn-rt-cblf");
+    bBtn.textContent = s.budget_cblf_armed ? "ARMED" : "OFF";
+    bBtn.className = s.budget_cblf_armed ? "chip active" : "chip";
+
+    const mBtn = $("btn-rt-motor");
+    mBtn.classList.toggle("engaged", s.motor0_fault);
+    $("chk-rt-mass").checked = s.mass_ood;
+    $("chk-rt-skew").checked = s.skew_50ppm;
+  }
+
+  function pushRtSnapshot(s) {
+    state.rt.snap = s;
+    state.rt.history.push(s);
+    if (state.rt.history.length > 260) state.rt.history.shift();
+    state.rt.trail.push({
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      alarm: s.alarm,
+      breach: Math.abs(s.y) >= 1.25,
+      rescued: s.filter_engaged,
+    });
+    if (state.rt.trail.length > 220) state.rt.trail.shift();
+    state.rt.ghostTrail.push({ x: s.ghost_x, y: s.ghost_y, z: s.ghost_z });
+    if (state.rt.ghostTrail.length > 220) state.rt.ghostTrail.shift();
+  }
+
+  function clearRtTrails() {
+    state.rt.history = [];
+    state.rt.trail = [];
+    state.rt.ghostTrail = [];
+  }
+
+  function rtReset() {
+    if (!state.wasm) return;
+    clearRtTrails();
+    state.wasm.sim_reset(
+      state.rt.queueMode,
+      state.rt.budgetCblf ? 1 : 0,
+      state.rt.massOod ? 1 : 0,
+      state.rt.skew50ppm ? 1 : 0
+    );
+    const s = readWasmResultJson();
+    pushRtSnapshot(s);
+    syncRedTeamButtonsFromSnap(s);
+    updateRedTeamHud(s);
+    drawRedTeamCanvases();
+  }
+
+  function rtTriggerPreset(presetId) {
+    if (!state.wasm) return;
+    clearRtTrails();
+    state.wasm.sim_trigger_preset(presetId);
+    const s = readWasmResultJson();
+    pushRtSnapshot(s);
+    syncRedTeamButtonsFromSnap(s);
+    state.rt.running = true;
+    $("btn-rt-pause").textContent = "Pause";
+    updateRedTeamHud(s);
+    drawRedTeamCanvases();
+  }
+
+  function initRedTeamSim() {
+    // Expose deterministic step hook for video capture & automated testing
+    window.__rtStep = (ticks) => {
+      if (!state.wasm) return null;
+      state.wasm.sim_step(ticks);
+      const s = readWasmResultJson();
+      pushRtSnapshot(s);
+      syncRedTeamButtonsFromSnap(s);
+      updateRedTeamHud(s);
+      drawRedTeamCanvases();
+      return s;
+    };
+    window.__rtPreset = (id) => rtTriggerPreset(id);
+
+    // Start cleanly in live cruise with Preset 1 ready on user click or immediate gentle motion
+    rtReset();
+    state.rt.lastFrameMs = performance.now();
+    requestAnimationFrame(rtLoop);
+  }
+
+  function rtLoop(now) {
+    requestAnimationFrame(rtLoop);
+    if (!state.wasm || !state.rt.running || state.activeView !== "redteam") {
+      state.rt.lastFrameMs = now;
       return;
     }
-    if (!bytes || bytes.length === 0) {
-      errBox.textContent = "Empty file: provide a valid Betaflight .bbl or .bfl binary flight log.";
-      errBox.hidden = false;
-      return;
+    const dtMs = Math.min(50, Math.max(0, now - state.rt.lastFrameMs));
+    state.rt.lastFrameMs = now;
+    state.rt.accMs += dtMs;
+    const ticks = Math.floor(state.rt.accMs / 10);
+    if (ticks > 0) {
+      state.rt.accMs -= ticks * 10;
+      state.wasm.sim_step(Math.min(5, ticks));
+      const s = readWasmResultJson();
+      pushRtSnapshot(s);
+      syncRedTeamButtonsFromSnap(s);
+      updateRedTeamHud(s);
+      drawRedTeamCanvases();
+    }
+  }
+
+  function updateRedTeamHud(s) {
+    if (!s) return;
+    const cb = $("rt-cause-badge");
+    cb.textContent = s.root_cause;
+    cb.className = `badge ${causeBadgeClass(s.root_cause)}`;
+
+    const wb = $("rt-wall-badge");
+    if (s.wall_breached) {
+      wb.textContent = `BREACH ${fmt(s.max_abs_y_m, 2)} m`;
+      wb.className = "badge mono fault";
+    } else if (s.filter_engaged) {
+      wb.textContent = `RESCUING ${fmt(Math.abs(s.y), 2)} m`;
+      wb.className = "badge mono pass";
+    } else {
+      wb.textContent = `CLEAR ${fmt(s.max_abs_y_m, 2)} m`;
+      wb.className = "badge mono pass";
     }
 
-    const arlB = Number($("arl-slider").value) || 250;
-    const c1 = $("chk-ch1").checked ? 1 : 0;
-    const c2 = $("chk-ch2").checked ? 1 : 0;
-    const c3 = $("chk-ch3").checked ? 1 : 0;
+    $("rt-hash-badge").textContent = `hash ${s.trace_hash_hex}`;
+    $("rt-q-depth").textContent = String(s.queue_depth);
+    $("rt-emc").textContent = s.stall_rem_ms > 0 ? "665 MHz (CONTENDED)" : "2133 MHz";
+    $("rt-cblf-state").textContent = s.filter_engaged
+      ? "ENGAGED"
+      : s.budget_cblf_armed
+        ? "ARMED / DORMANT"
+        : "OFF";
+    $("rt-lead").textContent = s.warning_lead_ms != null ? `${fmt(s.warning_lead_ms, 0)} ms early` : "--";
 
-    const t0 = performance.now();
-    const ptr = state.wasm.wasm_alloc(bytes.length);
-    new Uint8Array(state.wasm.memory.buffer, ptr, bytes.length).set(bytes);
-    const rc = state.wasm.analyze_bbl_wasm(ptr, bytes.length, arlB, c1, c2, c3);
-    state.wasm.wasm_free(ptr, bytes.length);
+    $("rt-t").textContent = `${fmt(s.t_s, 2)} s`;
+    $("rt-y").textContent = `${fmt(s.y, 3)} m`;
+    $("rt-maxy").textContent = `${fmt(s.max_abs_y_m, 3)} m`;
+    $("rt-gmaxy").textContent = `${fmt(s.ghost_max_abs_y_m, 3)} m`;
+    $("rt-aoi").textContent = `${fmt(s.aoi_ms, 1)} ms`;
+    $("rt-sr").textContent = s.sr_wealth >= 1000 ? s.sr_wealth.toExponential(1) : fmt(s.sr_wealth, 1);
+    $("rt-plant").textContent = fmt(s.plant_score, 3);
+    $("rt-fa").textContent = String(s.nominal_false_alarms);
 
-    const outPtr = state.wasm.wasm_result_ptr();
-    const outLen = state.wasm.wasm_result_len();
-    const jsonText = new TextDecoder("utf-8").decode(new Uint8Array(state.wasm.memory.buffer, outPtr, outLen));
-    const dtMs = performance.now() - t0;
+    // Update 3 Flight-Test Drill statuses directly from Rust state
+    const d1 = Boolean(s.drills?.d1_paradox);
+    const d2 = Boolean(s.drills?.d2_ood_zero_fa && s.drills?.d2_motor_sep);
+    const d3 = Boolean(s.drills?.d3_fifo_rescued);
+    const score = (d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0);
+    $("rt-drill-score").textContent = `${score} / 3`;
+    $("drill-row-1").classList.toggle("cleared", d1);
+    $("drill-dot-1").classList.toggle("cleared", d1);
+    $("drill-row-2").classList.toggle("cleared", d2);
+    $("drill-dot-2").classList.toggle("cleared", d2);
+    $("drill-row-3").classList.toggle("cleared", d3);
+    $("drill-dot-3").classList.toggle("cleared", d3);
+  }
 
-    let parsed;
-    try {
-      parsed = JSON.parse(jsonText);
-    } catch (e) {
-      errBox.textContent = `JSON decode error from WASM output: ${e.message}`;
-      errBox.hidden = false;
-      return;
-    }
+  function wireRedTeamControls() {
+    $("rt-stall-slider").addEventListener("input", (e) => {
+      state.rt.stallMs = Number(e.target.value) || 500;
+      $("rt-stall-ms-label").textContent = `${state.rt.stallMs} ms`;
+    });
 
-    if (rc !== 0 || parsed.error) {
-      errBox.textContent = `Blackbox parse rejected (${label}): ${parsed.error || "invalid binary header or zero decoded frames"}`;
-      errBox.hidden = false;
-      $("bbl-runtime-badge").textContent = "parse error";
-      return;
-    }
+    $("btn-preset-1").addEventListener("click", () => rtTriggerPreset(1));
+    $("btn-preset-2").addEventListener("click", () => rtTriggerPreset(2));
+    $("btn-preset-3").addEventListener("click", () => rtTriggerPreset(3));
 
-    state.lastRawBblBytes = bytes;
-    state.lastRawBblName = label;
-    state.lastExpectedNativeHash = expectedNativeHash || null;
-    state.activeBblReport = parsed;
-    state.activeBblMeta = {
-      id: label,
-      source: "live_wasm",
-      decodeMs: dtMs,
-      arlB,
-      chMask: [c1, c2, c3],
-      expectedNativeHash: expectedNativeHash || null,
+    $("btn-rt-stall").addEventListener("click", () => {
+      if (!state.wasm) return;
+      state.wasm.sim_inject_stall(state.rt.stallMs);
+      pushRtSnapshot(readWasmResultJson());
+    });
+    $("btn-rt-gust").addEventListener("click", () => {
+      if (!state.wasm) return;
+      state.wasm.sim_inject_gust(1600, 2.25);
+      pushRtSnapshot(readWasmResultJson());
+    });
+    $("btn-rt-motor").addEventListener("click", () => {
+      if (!state.wasm) return;
+      state.rt.motor0Fault = !state.rt.motor0Fault;
+      state.wasm.sim_set_motor0_fault(state.rt.motor0Fault ? 1 : 0);
+      const s = readWasmResultJson();
+      pushRtSnapshot(s);
+      syncRedTeamButtonsFromSnap(s);
+    });
+    $("btn-rt-reset").addEventListener("click", rtReset);
+
+    const pushConfig = () => {
+      if (!state.wasm) return;
+      state.wasm.sim_set_config(
+        state.rt.queueMode,
+        state.rt.budgetCblf ? 1 : 0,
+        state.rt.massOod ? 1 : 0,
+        state.rt.skew50ppm ? 1 : 0
+      );
+      const s = readWasmResultJson();
+      syncRedTeamButtonsFromSnap(s);
+      updateRedTeamHud(s);
     };
 
-    $("btn-rerun-wasm").disabled = false;
-    $("btn-export-json").disabled = false;
-    renderBlackboxInspection();
+    $("btn-rt-queue").addEventListener("click", () => {
+      state.rt.queueMode = state.rt.queueMode === 0 ? 1 : 0;
+      pushConfig();
+    });
+    $("btn-rt-cblf").addEventListener("click", () => {
+      state.rt.budgetCblf = !state.rt.budgetCblf;
+      pushConfig();
+    });
+    $("chk-rt-mass").addEventListener("change", (e) => {
+      state.rt.massOod = e.target.checked;
+      pushConfig();
+    });
+    $("chk-rt-skew").addEventListener("change", (e) => {
+      state.rt.skew50ppm = e.target.checked;
+      pushConfig();
+    });
+
+    $("btn-rt-pause").addEventListener("click", () => {
+      state.rt.running = !state.rt.running;
+      $("btn-rt-pause").textContent = state.rt.running ? "Pause" : "Resume";
+    });
+    $("btn-rt-cam").addEventListener("click", () => {
+      state.rt.camMode = state.rt.camMode === "chase" ? "overhead" : "chase";
+      $("btn-rt-cam").textContent = state.rt.camMode === "chase" ? "Chase 3D" : "Overhead";
+      drawRedTeamCanvases();
+    });
+    $("btn-rt-export").addEventListener("click", exportRtCiCase);
+  }
+
+  function exportRtCiCase() {
+    if (!state.wasm) return;
+    state.wasm.sim_export_ci_case();
+    const obj = readWasmResultJson();
+    const blob = new Blob([JSON.stringify(obj, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${obj.case_id || "redteam_capture"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function drawRedTeamCanvases() {
+    const s = state.rt.snap;
+    if (!s) return;
+    draw3dCorridorCanvas(s);
+    drawRtTelemetryCanvas(s);
+  }
+
+  function draw3dCorridorCanvas(s) {
+    const { ctx, w, h } = setupCanvas($("canvas-3d"));
+    ctx.fillStyle = COLORS.void;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle matte studio horizon gradient (graphite only, zero neon/purple)
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, "#121211");
+    bgGrad.addColorStop(0.55, "#161615");
+    bgGrad.addColorStop(1, "#10100f");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 3D camera setup (FLU world: +X forward, +Y left, +Z up)
+    const overhead = state.rt.camMode === "overhead";
+    const cam = overhead
+      ? { x: s.x + 0.6, y: 0.0, z: 7.4 }
+      : { x: s.x - 4.3, y: s.y * 0.28, z: 3.35 };
+    const tgt = overhead
+      ? { x: s.x + 0.65, y: 0.0, z: 0.0 }
+      : { x: s.x + 3.8, y: s.y * 0.12, z: 1.35 };
+
+    // Build right-handed camera basis (fwd, right, up)
+    const fx = tgt.x - cam.x;
+    const fy = tgt.y - cam.y;
+    const fz = tgt.z - cam.z;
+    const flen = Math.hypot(fx, fy, fz) || 1;
+    const fwd = [fx / flen, fy / flen, fz / flen];
+    const worldUp = overhead ? [1, 0, 0] : [0, 0, 1];
+    // right = cross(fwd, worldUp)
+    let rx = fwd[1] * worldUp[2] - fwd[2] * worldUp[1];
+    let ry = fwd[2] * worldUp[0] - fwd[0] * worldUp[2];
+    let rz = fwd[0] * worldUp[1] - fwd[1] * worldUp[0];
+    const rlen = Math.hypot(rx, ry, rz) || 1;
+    const right = [rx / rlen, ry / rlen, rz / rlen];
+    const up = [
+      right[1] * fwd[2] - right[2] * fwd[1],
+      right[2] * fwd[0] - right[0] * fwd[2],
+      right[0] * fwd[1] - right[1] * fwd[0],
+    ];
+
+    const focal = h * 1.18;
+    const project = (wx, wy, wz) => {
+      const dx = wx - cam.x;
+      const dy = wy - cam.y;
+      const dz = wz - cam.z;
+      const cz = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+      if (cz < 0.25) return null;
+      const cx = dx * right[0] + dy * right[1] + dz * right[2];
+      const cy = dx * up[0] + dy * up[1] + dz * up[2];
+      return {
+        sx: w * 0.5 + (cx / cz) * focal,
+        sy: h * 0.52 - (cy / cz) * focal,
+        cz,
+      };
+    };
+
+    const drawSeg = (a, b, stroke, width = 1) => {
+      const pa = project(a[0], a[1], a[2]);
+      const pb = project(b[0], b[1], b[2]);
+      if (!pa || !pb) return;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(pa.sx, pa.sy);
+      ctx.lineTo(pb.sx, pb.sy);
+      ctx.stroke();
+    };
+
+    const drawQuadPoly = (pts, fill, stroke, width = 1) => {
+      const proj = pts.map((p) => project(p[0], p[1], p[2]));
+      if (proj.some((p) => !p)) return;
+      ctx.beginPath();
+      ctx.moveTo(proj[0].sx, proj[0].sy);
+      for (let i = 1; i < proj.length; i++) ctx.lineTo(proj[i].sx, proj[i].sy);
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = width;
+        ctx.stroke();
+      }
+    };
+
+    const xNear = Math.floor(s.x - 3);
+    const xFar = Math.ceil(s.x + 17);
+
+    // 1. Corridor floor grid (z = 0)
+    for (let gx = xNear; gx <= xFar; gx += 1) {
+      const major = gx % 6 === 0;
+      drawSeg([gx, -1.65, 0], [gx, 1.65, 0], major ? "rgba(255,251,240,0.14)" : "rgba(255,251,240,0.05)", 1);
+    }
+    for (const gy of [-1.25, -0.625, 0, 0.625, 1.25]) {
+      const isWall = Math.abs(gy) === 1.25;
+      drawSeg(
+        [xNear, gy, 0],
+        [xFar, gy, 0],
+        isWall ? "rgba(233,75,20,0.65)" : gy === 0 ? "rgba(105,179,191,0.22)" : "rgba(255,251,240,0.05)",
+        isWall ? 1.5 : 1
+      );
+    }
+
+    // 2. Translucent 2.5 m corridor hazard wall planes (y = +-1.25 m, z = 0..2.6 m)
+    for (const wy of [-1.25, 1.25]) {
+      const breachSide = Math.abs(s.y) >= 1.25 && Math.sign(s.y) === Math.sign(wy);
+      drawQuadPoly(
+        [
+          [xNear, wy, 0],
+          [xFar, wy, 0],
+          [xFar, wy, 2.6],
+          [xNear, wy, 2.6],
+        ],
+        breachSide ? "rgba(233, 75, 20, 0.16)" : "rgba(233, 75, 20, 0.045)",
+        "rgba(233, 75, 20, 0.32)",
+        1
+      );
+    }
+
+    // 3. Repeating aerospace corridor gates every 6 m
+    const firstGate = Math.ceil(xNear / 6) * 6;
+    for (let gx = firstGate; gx <= xFar; gx += 6) {
+      const col = gx < s.x ? "rgba(136, 222, 159, 0.28)" : "rgba(255, 251, 240, 0.22)";
+      drawSeg([gx, -1.25, 0], [gx, -1.25, 2.6], col, 1.4);
+      drawSeg([gx, 1.25, 0], [gx, 1.25, 2.6], col, 1.4);
+      drawSeg([gx, -1.25, 2.6], [gx, 1.25, 2.6], col, 1.4);
+      const topLbl = project(gx, -1.25, 2.75);
+      if (topLbl && gx >= s.x - 1) {
+        ctx.fillStyle = COLORS.inkMuted;
+        ctx.font = "10px 'IBM Plex Mono', monospace";
+        ctx.fillText(`G${Math.max(1, Math.round(gx / 6))}`, topLbl.sx - 8, topLbl.sy);
+      }
+    }
+
+    // 4. Wind-gust 3D streamlines when gust is active
+    if (s.gust_rem_ms > 0) {
+      const phase = (s.tick * 0.16) % 2.4;
+      for (let i = 0; i < 9; i++) {
+        const wx = s.x - 1.0 + i * 1.4;
+        const wy0 = -1.2 + ((phase + i * 0.35) % 2.1);
+        const wz = 1.2 + (i % 3) * 0.45;
+        drawSeg([wx, wy0, wz], [wx, wy0 + 0.55, wz], "rgba(255, 111, 30, 0.48)", 1.3);
+      }
+    }
+
+    // 5. Ghost Latest-Pending ribbon trail
+    if (state.rt.ghostTrail.length > 1) {
+      ctx.strokeStyle = "rgba(105, 179, 191, 0.42)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      let started = false;
+      for (const p of state.rt.ghostTrail) {
+        const pr = project(p.x, p.y, p.z);
+        if (!pr) continue;
+        if (!started) {
+          ctx.moveTo(pr.sx, pr.sy);
+          started = true;
+        } else ctx.lineTo(pr.sx, pr.sy);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 6. Primary quad trajectory ribbon (color-coded by live detector state)
+    const trail = state.rt.trail;
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i - 1];
+      const b = trail[i];
+      const col = b.breach
+        ? COLORS.fault
+        : b.rescued
+          ? COLORS.pass
+          : b.alarm
+            ? COLORS.warn
+            : COLORS.ink;
+      drawSeg([a.x, a.y, a.z], [b.x, b.y, b.z], col, 2.2);
+    }
+
+    // Helper: draw 3D articulated X-frame quadcopter
+    const drawQuad3D = (qx, qy, qz, roll, pitch, isGhost) => {
+      // Ground drop shadow + vertical altitude tether
+      const gPt = project(qx, qy, 0);
+      const qPt = project(qx, qy, qz);
+      if (gPt && qPt) {
+        ctx.strokeStyle = isGhost ? "rgba(105,179,191,0.18)" : "rgba(255,251,240,0.18)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(qPt.sx, qPt.sy);
+        ctx.lineTo(gPt.sx, gPt.sy);
+        ctx.stroke();
+        ctx.fillStyle = isGhost ? "rgba(105,179,191,0.18)" : "rgba(0,0,0,0.45)";
+        ctx.beginPath();
+        ctx.ellipse(gPt.sx, gPt.sy, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Rotate local arm offsets by (roll, pitch)
+      const cr = Math.cos(roll);
+      const sr = Math.sin(roll);
+      const cp = Math.cos(pitch);
+      const sp = Math.sin(pitch);
+      const toWorld = (lx, ly, lz) => {
+        // pitch around Y, roll around X
+        const y1 = ly * cr - lz * sr;
+        const z1 = ly * sr + lz * cr;
+        const x2 = lx * cp + z1 * sp;
+        const z2 = -lx * sp + z1 * cp;
+        return [qx + x2, qy + y1, qz + z2];
+      };
+
+      const arm = 0.28;
+      // Betaflight Quad-X arms: M0 BR (-,-), M1 FR (+,-), M2 BL (-,+), M3 FL (+,+)
+      const motorPos = [
+        toWorld(-arm, -arm, 0),
+        toWorld(arm, -arm, 0),
+        toWorld(-arm, arm, 0),
+        toWorld(arm, arm, 0),
+      ];
+      const center = [qx, qy, qz];
+      const nose = toWorld(0.32, 0, 0.02);
+
+      const frameColor = isGhost
+        ? "rgba(105, 179, 191, 0.55)"
+        : s.wall_breached
+          ? COLORS.fault
+          : s.filter_engaged
+            ? COLORS.pass
+            : s.alarm
+              ? COLORS.warn
+              : COLORS.ink;
+
+      // X-frame arms + forward nose pointer
+      drawSeg(motorPos[0], motorPos[3], frameColor, isGhost ? 1.5 : 2.6);
+      drawSeg(motorPos[1], motorPos[2], frameColor, isGhost ? 1.5 : 2.6);
+      drawSeg(center, nose, isGhost ? "rgba(105,179,191,0.65)" : COLORS.nominal, isGhost ? 1.4 : 2.2);
+
+      // 4 rotor discs (Motor 0 turns crimson & shrinks if cut!)
+      motorPos.forEach((mp, mi) => {
+        const pm = project(mp[0], mp[1], mp[2]);
+        if (!pm) return;
+        const failedM0 = !isGhost && s.motor0_fault && mi === 0;
+        const rad = Math.max(4, (130 / pm.cz) * (failedM0 ? 0.55 : 0.95));
+        ctx.strokeStyle = failedM0
+          ? COLORS.fault
+          : isGhost
+            ? "rgba(105, 179, 191, 0.45)"
+            : frameColor;
+        ctx.fillStyle = failedM0
+          ? "rgba(233, 75, 20, 0.35)"
+          : isGhost
+            ? "rgba(105, 179, 191, 0.08)"
+            : "rgba(247, 244, 236, 0.12)";
+        ctx.lineWidth = failedM0 ? 2 : 1.3;
+        ctx.beginPath();
+        ctx.ellipse(pm.sx, pm.sy, rad, rad * 0.42, roll * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Center body node
+      if (qPt) {
+        ctx.fillStyle = frameColor;
+        ctx.beginPath();
+        ctx.arc(qPt.sx, qPt.sy, isGhost ? 3.5 : 5, 0, Math.PI * 2);
+        ctx.fill();
+        if (isGhost) {
+          ctx.fillStyle = "rgba(105, 179, 191, 0.88)";
+          ctx.font = "10px 'IBM Plex Mono', monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("GHOST (LATEST)", qPt.sx, qPt.sy - 26);
+          ctx.textAlign = "left";
+        }
+      }
+    };
+
+    // Draw Ghost Latest-Pending twin first, then active quad on top
+    drawQuad3D(s.ghost_x, s.ghost_y, s.ghost_z, 0, 0.04, true);
+    drawQuad3D(s.x, s.y, s.z, s.roll, s.pitch, false);
+
+    // Lateral wall clearance indicator tether
+    const wallY = s.y >= 0 ? 1.25 : -1.25;
+    drawSeg([s.x, s.y, s.z], [s.x, wallY, s.z], Math.abs(s.y) >= 1.25 ? COLORS.fault : "rgba(255,251,240,0.22)", 1.2);
+
+    // Crisp HUD overlay strips inside top corners (matte solid, zero blur)
+    ctx.font = "10.5px 'IBM Plex Mono', monospace";
+    const leftChips = [
+      { txt: s.queue_mode === 0 ? "QUEUE: FIFO BACKLOG" : "QUEUE: DROP-STALE (LATEST)", col: s.queue_mode === 0 ? COLORS.warn : COLORS.nominal },
+      ...(s.stall_rem_ms > 0 ? [{ txt: `ORIN STALL: ${s.stall_rem_ms} ms`, col: COLORS.fault }] : []),
+      ...(s.gust_rem_ms > 0 ? [{ txt: `CROSSWIND GUST: ${s.gust_rem_ms} ms`, col: COLORS.warn }] : []),
+      ...(s.motor0_fault ? [{ txt: "MOTOR 0: -50% THRUST LOSS", col: COLORS.fault }] : []),
+      ...(s.filter_engaged ? [{ txt: "FOUNDRY BUDGET-CBLF: ACTIVE", col: COLORS.pass }] : []),
+    ];
+    let cyChip = 12;
+    for (const c of leftChips) {
+      const tw = ctx.measureText(c.txt).width + 14;
+      ctx.fillStyle = "rgba(16, 16, 15, 0.86)";
+      ctx.fillRect(10, cyChip, tw, 20);
+      ctx.strokeStyle = c.col;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(10, cyChip, tw, 20);
+      ctx.fillStyle = c.col;
+      ctx.fillText(c.txt, 17, cyChip + 14);
+      cyChip += 24;
+    }
+
+    // Top-right clearance HUD
+    const clr = (1.25 - Math.abs(s.y)).toFixed(2);
+    const rightTxt = s.wall_breached
+      ? `WALL BREACH  |y|=${fmt(Math.abs(s.y), 2)} m  (GHOST ${fmt(Math.abs(s.ghost_y), 2)} m)`
+      : `CLEARANCE ${clr} m  |y|=${fmt(Math.abs(s.y), 2)} m  (GHOST ${fmt(Math.abs(s.ghost_y), 2)} m)`;
+    const rtw = ctx.measureText(rightTxt).width + 16;
+    ctx.fillStyle = "rgba(16, 16, 15, 0.86)";
+    ctx.fillRect(w - rtw - 10, 12, rtw, 22);
+    ctx.strokeStyle = s.wall_breached ? COLORS.fault : COLORS.gridStrong;
+    ctx.strokeRect(w - rtw - 10, 12, rtw, 22);
+    ctx.fillStyle = s.wall_breached ? COLORS.fault : COLORS.ink;
+    ctx.fillText(rightTxt, w - rtw - 2, 27);
+  }
+
+  function drawRtTelemetryCanvas(s) {
+    const { ctx, w, h } = setupCanvas($("canvas-rt-telemetry"));
+    ctx.fillStyle = COLORS.stage;
+    ctx.fillRect(0, 0, w, h);
+
+    // Top 26 px: discrete Companion Queue Buffer slots (0..50 packets)
+    const slots = 50;
+    const slotPad = 10;
+    const slotW = (w - slotPad * 2 - (slots - 1) * 2) / slots;
+    for (let i = 0; i < slots; i++) {
+      const filled = i < s.queue_depth;
+      ctx.fillStyle = filled
+        ? i > 20
+          ? COLORS.fault
+          : COLORS.warn
+        : "rgba(255, 251, 240, 0.06)";
+      ctx.fillRect(slotPad + i * (slotW + 2), 6, slotW, 14);
+    }
+
+    // Lower 142 px: 3 synchronized rolling oscilloscope channels side-by-side
+    const hist = state.rt.history;
+    const topY = 30;
+    const laneH = h - topY - 10;
+    const gap = 10;
+    const colW = (w - slotPad * 2 - gap * 2) / 3;
+
+    const panels = [
+      {
+        title: "|y(t)| vs 1.25m wall (cyan=ghost)",
+        max: 1.7,
+        thresh: 1.25,
+        threshCol: COLORS.fault,
+        series: [
+          { fn: (p) => Math.abs(p.ghost_y), col: COLORS.nominal, w: 1.3 },
+          { fn: (p) => Math.abs(p.y), col: s.filter_engaged ? COLORS.pass : COLORS.ink, w: 1.8 },
+        ],
+      },
+      {
+        title: "Ch1 AoI (ms, orange) & log10(SR)",
+        max: 550,
+        thresh: 25,
+        threshCol: COLORS.warn,
+        series: [
+          { fn: (p) => Math.min(550, p.aoi_ms), col: COLORS.warn, w: 1.8 },
+          { fn: (p) => Math.min(5.5, Math.log10(Math.max(1, p.sr_wealth))) * 90, col: COLORS.nominal, w: 1.3 },
+        ],
+      },
+      {
+        title: "Ch3 WARP plant_score (red, motor)",
+        max: 6.5,
+        thresh: 1.2,
+        threshCol: COLORS.fault,
+        series: [{ fn: (p) => Math.min(6.5, p.plant_score), col: COLORS.fault, w: 1.8 }],
+      },
+    ];
+
+    ctx.font = "10px 'IBM Plex Mono', monospace";
+    panels.forEach((p, idx) => {
+      const lx = slotPad + idx * (colW + gap);
+      ctx.strokeStyle = COLORS.grid;
+      ctx.strokeRect(lx, topY, colW, laneH);
+
+      const ty = topY + laneH * (1 - p.thresh / p.max);
+      ctx.strokeStyle = p.threshCol;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(lx, ty);
+      ctx.lineTo(lx + colW, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (hist.length > 1) {
+        for (const ser of p.series) {
+          ctx.strokeStyle = ser.col;
+          ctx.lineWidth = ser.w;
+          ctx.beginPath();
+          hist.forEach((pt, i) => {
+            const px = lx + (i / (hist.length - 1)) * colW;
+            const py = topY + laneH * (1 - Math.max(0, Math.min(p.max, ser.fn(pt))) / p.max);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = "rgba(22, 22, 21, 0.86)";
+      ctx.fillRect(lx + 3, topY + 3, colW - 6, 14);
+      ctx.fillStyle = COLORS.inkSec;
+      ctx.fillText(p.title, lx + 6, topY + 13);
+    });
   }
 
   /* ======================== TABS & KEYBOARD ======================== */
@@ -250,6 +888,7 @@
       panel.hidden = !show;
     });
     requestAnimationFrame(() => {
+      if (viewId === "redteam") drawRedTeamCanvases();
       if (viewId === "sitl") drawSitlCanvases();
       if (viewId === "blackbox") {
         drawBblTraceCanvas();
@@ -284,10 +923,24 @@
     document.addEventListener("keydown", (e) => {
       const tag = e.target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.key === "1") selectView("sitl", false);
-      else if (e.key === "2") selectView("blackbox", false);
-      else if (e.key === "3") selectView("silicon", false);
-      else if (state.activeView === "sitl") {
+      if (e.key === "1") selectView("redteam", false);
+      else if (e.key === "2") selectView("sitl", false);
+      else if (e.key === "3") selectView("blackbox", false);
+      else if (e.key === "4") selectView("silicon", false);
+      else if (state.activeView === "redteam") {
+        const k = e.key.toLowerCase();
+        if (k === "s") $("btn-rt-stall").click();
+        else if (k === "g") $("btn-rt-gust").click();
+        else if (k === "m") $("btn-rt-motor").click();
+        else if (k === "q") $("btn-rt-queue").click();
+        else if (k === "b") $("btn-rt-cblf").click();
+        else if (k === "r") $("btn-rt-reset").click();
+        else if (k === "e") $("btn-rt-export").click();
+        else if (e.code === "Space") {
+          e.preventDefault();
+          $("btn-rt-pause").click();
+        }
+      } else if (state.activeView === "sitl") {
         if (e.code === "Space") {
           e.preventDefault();
           togglePlay();
@@ -300,12 +953,11 @@
     });
   }
 
-  /* ======================== VIEW 1: SITL & ELODIN-DB ======================== */
+  /* ======================== VIEW 2: SITL & ELODIN-DB ======================== */
   function renderSitlControls() {
     const list = $("sitl-scenario-list");
     list.innerHTML = "";
-    const order = Object.keys(HERO_META);
-    for (const id of order) {
+    for (const id of Object.keys(HERO_META)) {
       const meta = HERO_META[id];
       const btn = document.createElement("button");
       btn.type = "button";
@@ -441,12 +1093,10 @@
     const toX = (x) => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
     const toY = (y) => pad.t + ((yMax - y) / (yMax - yMin)) * ph;
 
-    // Danger outside corridor bands
     ctx.fillStyle = "rgba(233, 75, 20, 0.08)";
     ctx.fillRect(pad.l, pad.t, pw, toY(1.25) - pad.t);
     ctx.fillRect(pad.l, toY(-1.25), pw, pad.t + ph - toY(-1.25));
 
-    // Grid lines
     ctx.strokeStyle = COLORS.grid;
     ctx.lineWidth = 1;
     const xStep = xMax <= 12 ? 2 : 4;
@@ -465,7 +1115,6 @@
       ctx.stroke();
     }
 
-    // 1.25 m corridor walls
     ctx.strokeStyle = COLORS.fault;
     ctx.lineWidth = 1.25;
     ctx.setLineDash([5, 4]);
@@ -477,7 +1126,6 @@
     }
     ctx.setLineDash([]);
 
-    // Real gust + 500 ms stall spatial zone derived directly from trace timestamps (10.0-11.5s)
     const pGustStart = active.find((p) => p.t_s >= 10.0) || active[0];
     const pStallEnd = active.find((p) => p.t_s >= 10.5) || pGustStart;
     const pGustEnd = active.find((p) => p.t_s >= 11.5) || active[active.length - 1];
@@ -489,7 +1137,6 @@
     ctx.font = "10px 'IBM Plex Mono', monospace";
     ctx.fillText("STALL (10.0-10.5s) + CROSSWIND GUST (10.0-11.5s)", toX(pGustStart.x_m) + 6, toY(-1.25) - 8);
 
-    // Draw overlay traces
     const overlayStyles = {
       type1_nominal_clean: { color: COLORS.nominal, width: 1.5, alpha: 0.72 },
       type2_latest_500ms: { color: COLORS.latest, width: 1.5, alpha: 0.72 },
@@ -521,7 +1168,6 @@
       if (arr && st) drawCurve(arr, st.color, st.width, st.alpha, null);
     }
 
-    // Active scenario ghost full path + solid path to playhead
     const activeColor =
       state.activeScenario.includes("rescued")
         ? COLORS.pass
@@ -533,7 +1179,6 @@
     drawCurve(active, activeColor, 1.2, 0.3, null);
     drawCurve(active, activeColor, 2.4, 1.0, idx);
 
-    // First alarm marker on active trace
     const firstAlarm = active.find((p) => p.alarm);
     if (firstAlarm) {
       const ax = toX(firstAlarm.x_m);
@@ -542,23 +1187,18 @@
       ctx.beginPath();
       ctx.arc(ax, ay, 4, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = COLORS.warn;
       ctx.fillText(`ALARM ${fmt(firstAlarm.t_s, 2)}s`, Math.min(ax + 6, w - 105), Math.max(ay - 8, 18));
     }
 
-    // Playhead vehicle marker
     const cur = active[idx];
-    const cx = toX(cur.x_m);
-    const cy = toY(cur.y_m);
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 1.5;
     ctx.fillStyle = activeColor;
     ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.arc(toX(cur.x_m), toY(cur.y_m), 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Axes labels
     ctx.fillStyle = COLORS.inkSec;
     ctx.font = "10.5px 'IBM Plex Mono', monospace";
     ctx.fillText("+1.25m", 6, toY(1.25) + 3);
@@ -629,7 +1269,6 @@
       ctx.lineWidth = 1;
       ctx.strokeRect(pad.l, top, pw, laneH);
 
-      // Stall highlight band 10.0-10.5s
       if (10.5 >= tMin && 10.0 <= tMax) {
         const sx0 = Math.max(pad.l, toX(10.0));
         const sx1 = Math.min(pad.l + pw, toX(10.5));
@@ -661,7 +1300,6 @@
         ctx.stroke();
       }
 
-      // Clean Y ticks in left gutter + crisp lane badge inside top-left
       ctx.fillStyle = COLORS.inkMuted;
       ctx.fillText(lane.yTickTop, 8, top + 10);
       ctx.fillText(lane.yTickBot, 8, top + laneH - 2);
@@ -672,7 +1310,6 @@
       ctx.fillText(lane.title, pad.l + 8, top + 13);
     });
 
-    // Vertical playhead across all 3 lanes
     const px = toX(active[idx].t_s);
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 1.25;
@@ -681,7 +1318,6 @@
     ctx.lineTo(px, h - pad.b);
     ctx.stroke();
 
-    // Time ticks spanning [tMin, tMax]
     ctx.fillStyle = COLORS.inkMuted;
     for (let i = 0; i <= 6; i++) {
       const t = tMin + ((tMax - tMin) * i) / 6;
@@ -719,9 +1355,63 @@
     requestAnimationFrame(animateSitl);
   }
 
-  /* ======================== VIEW 2: REAL BLACKBOX & WASM ======================== */
+  /* ======================== VIEW 3: REAL BLACKBOX & WASM ======================== */
+  function runWasmBblBytes(bytes, label, expectedNativeHash) {
+    const errBox = $("wasm-error-box");
+    errBox.hidden = true;
+    errBox.textContent = "";
+
+    if (!state.wasm) {
+      errBox.textContent = "WASM module is not loaded yet. Serve web/ over HTTP to instantiate margin_wasm.wasm.";
+      errBox.hidden = false;
+      return;
+    }
+    if (!bytes || bytes.length === 0) {
+      errBox.textContent = "Empty file: provide a valid Betaflight .bbl or .bfl binary flight log.";
+      errBox.hidden = false;
+      return;
+    }
+
+    const arlB = Number($("arl-slider").value) || 250;
+    const c1 = $("chk-ch1").checked ? 1 : 0;
+    const c2 = $("chk-ch2").checked ? 1 : 0;
+    const c3 = $("chk-ch3").checked ? 1 : 0;
+
+    const t0 = performance.now();
+    const ptr = state.wasm.wasm_alloc(bytes.length);
+    new Uint8Array(state.wasm.memory.buffer, ptr, bytes.length).set(bytes);
+    const rc = state.wasm.analyze_bbl_wasm(ptr, bytes.length, arlB, c1, c2, c3);
+    state.wasm.wasm_free(ptr, bytes.length);
+
+    const parsed = readWasmResultJson();
+    const dtMs = performance.now() - t0;
+
+    if (rc !== 0 || parsed.error) {
+      errBox.textContent = `Blackbox parse rejected (${label}): ${parsed.error || "invalid binary header or zero decoded frames"}`;
+      errBox.hidden = false;
+      $("bbl-runtime-badge").textContent = "parse error";
+      return;
+    }
+
+    state.lastRawBblBytes = bytes;
+    state.lastRawBblName = label;
+    state.lastExpectedNativeHash = expectedNativeHash || null;
+    state.activeBblReport = parsed;
+    state.activeBblMeta = {
+      id: label,
+      source: "live_wasm",
+      decodeMs: dtMs,
+      arlB,
+      chMask: [c1, c2, c3],
+      expectedNativeHash: expectedNativeHash || null,
+    };
+
+    $("btn-rerun-wasm").disabled = false;
+    $("btn-export-json").disabled = false;
+    renderBlackboxInspection();
+  }
+
   function renderBlackboxViewInit() {
-    // Sample buttons
     const stack = $("sample-buttons");
     stack.innerHTML = "";
     for (const s of state.bundle.samples) {
@@ -745,7 +1435,6 @@
       stack.appendChild(btn);
     }
 
-    // 13-flight corpus table
     const tbody = $("bbl-corpus-body");
     tbody.innerHTML = "";
     for (const f of state.bundle.blackbox.flights) {
@@ -754,7 +1443,11 @@
       tr.dataset.flightId = f.id;
       const causeCls = causeBadgeClass(f.margin_dominant_cause);
       const fwShort = (f.header.firmware_revision || "--").replace(/\s*\([0-9a-f]+\)/, "").replace("Betaflight ", "BF ");
-      const catShort = f.category.replace("nominal_freestyle", "nominal").replace("nominal_autopilot", "autopilot").replace("timing_or_frame_anomaly", "timing").replace("actuator_or_loc_fault", "actuator");
+      const catShort = f.category
+        .replace("nominal_freestyle", "nominal")
+        .replace("nominal_autopilot", "autopilot")
+        .replace("timing_or_frame_anomaly", "timing")
+        .replace("actuator_or_loc_fault", "actuator");
       const idShort = f.id.replace(/^bf_/, "");
       tr.innerHTML = `
         <td class="mono">${idShort}</td>
@@ -783,7 +1476,6 @@
       tbody.appendChild(tr);
     }
 
-    // Default select issue14590_f405_sd_stall (dramatic 181 SD gaps -> TIMING_STALE_DRIFT)
     const def = state.bundle.blackbox.flights.find((f) => f.id === "bf_issue14590_f405_sd_stall") || state.bundle.blackbox.flights[0];
     if (def) {
       state.activeBblReport = def;
@@ -799,7 +1491,6 @@
       renderBlackboxInspection();
     }
 
-    // Dropzone & file picker wiring
     const dz = $("bbl-dropzone");
     const fi = $("bbl-file-input");
 
@@ -822,7 +1513,6 @@
       handleFile(e.dataTransfer?.files?.[0]);
     });
 
-    // Live slider & ablation checkboxes
     $("arl-slider").addEventListener("input", (e) => {
       $("arl-value-label").textContent = `ARL b = ${e.target.value}`;
     });
@@ -970,7 +1660,6 @@
       ctx.strokeStyle = COLORS.grid;
       ctx.strokeRect(pad.l, top, pw, laneH);
 
-      // Highlight alarm bins
       for (const p of trace) {
         if (p.alarm) {
           const ax = toX(p.t_s);
@@ -1020,12 +1709,11 @@
     const pw = w - pad.l - pad.r;
     const ph = h - pad.t - pad.b;
 
-    const xMax = 24; // FPR %
-    const yMax = 6.5; // Fault flights detected out of 6
+    const xMax = 24;
+    const yMax = 6.5;
     const toX = (fpr) => pad.l + (Math.min(xMax, fpr) / xMax) * pw;
     const toY = (det) => pad.t + (1 - det / yMax) * ph;
 
-    // 2% FPR gate line
     ctx.fillStyle = "rgba(136, 222, 159, 0.06)";
     ctx.fillRect(pad.l, pad.t, toX(2.0) - pad.l, ph);
     ctx.strokeStyle = COLORS.pass;
@@ -1036,7 +1724,6 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Grid
     ctx.strokeStyle = COLORS.grid;
     ctx.lineWidth = 1;
     for (let f = 0; f <= 24; f += 4) {
@@ -1052,7 +1739,6 @@
       ctx.stroke();
     }
 
-    // margin-core Pareto curve across ARL b
     ctx.strokeStyle = COLORS.nominal;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1079,7 +1765,6 @@
       }
     }
 
-    // Baselines from b=250 entry
     const ref = frontier.find((p) => p.arl_threshold_b === 250) || frontier[0];
     const baselines = [
       {
@@ -1116,7 +1801,6 @@
       ctx.fillText(b.label, px + b.dx, py + b.dy);
     }
 
-    // Axes labels
     ctx.fillStyle = COLORS.inkSec;
     for (let d = 0; d <= 6; d += 2) {
       ctx.fillText(`${d}/6`, 16, toY(d) + 3);
@@ -1129,17 +1813,25 @@
     ctx.fillText("Mean Nominal False Alarm Rate (%) across 7 Real Physical Flights", pad.l + pw / 2 - 205, h - 6);
   }
 
-  /* ======================== VIEW 3: SILICON & FOUNDRY ======================== */
+  /* ======================== VIEW 4: SILICON & FOUNDRY ======================== */
   function renderSiliconViewInit() {
     const m7 = state.bundle.cortex_m7;
     const wc = state.bundle.wcet_uma;
     const f = state.bundle.foundry;
+    const fs = state.bundle.formal_safety;
+    const imp = state.bundle.rust_impeller_live;
 
     $("m7-flash").textContent = `${m7.sections_bytes.total_flash_bytes.toLocaleString()} B (${fmt(m7.stm32h747_utilization_pct.flash_1024kb_pct, 2)}%)`;
     $("m7-sram").textContent = `${m7.sections_bytes.total_dtcm_sram_bytes.toLocaleString()} B (${fmt(m7.stm32h747_utilization_pct.dtcm_128kb_pct, 2)}%)`;
     $("m7-stack").textContent = `${m7.stack_frames_bytes.aleph_m7_guard_step} B`;
     $("m7-panics").textContent = `${m7.link_time_zero_panic_proof.reachable_panic_or_unwind_symbols.length} (link-time proven)`;
     $("m7-vfp").textContent = `${m7.hardware_fpu_instructions.total_vfp_ops.toLocaleString()} VFP instrs`;
+    if (fs) {
+      $("m7-fuzz").textContent = `${fs.adversarial_proptest_fuzz.cases_executed.toLocaleString()} cases / 0 allocs`;
+    }
+    if (imp) {
+      $("imp-live-fix").textContent = `${fmt(imp.stock_fifo_run.max_aoi_ms, 1)} ms -> ${fmt(imp.drain_latest_run.max_aoi_ms, 2)} ms`;
+    }
 
     $("uma-p99").textContent = `${fmt(wc.uma_contended_4x64mib_wcet.p50_us, 2)} / ${fmt(wc.uma_contended_4x64mib_wcet.p99_us, 2)} us`;
     $("uma-max").textContent = `${fmt(wc.uma_contended_4x64mib_wcet.max_wcet_us, 2)} us (< 125 us)`;
@@ -1150,7 +1842,6 @@
     const nHash = f.turn4_independent_verification.nominal_dormant_contract.evidence_hash;
     $("foundry-receipts").textContent = `verify_contract SHA-256: rescued ${rHash.slice(0, 16)}... | nominal-dormant ${nHash.slice(0, 16)}...`;
 
-    // Ablation table
     const abBody = $("ablation-body");
     abBody.innerHTML = "";
     for (const row of f.turn3_ablation_and_synthesis.channel_ablation_real_sitl) {
@@ -1170,7 +1861,6 @@
       abBody.appendChild(tr);
     }
 
-    // Falsification sweep table
     const swBody = $("sweep-body");
     swBody.innerHTML = "";
     for (const t of f.turn2_falsification_sweep.trials) {
@@ -1186,7 +1876,6 @@
       swBody.appendChild(tr);
     }
 
-    // Turn selector buttons
     document.querySelectorAll("#foundry-turn-list .scenario-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.activeTurn = btn.dataset.turn;
@@ -1281,7 +1970,6 @@
       { label: "max", idle: wc.idle_wcet.max_wcet_us, uma: wc.uma_contended_4x64mib_wcet.max_wcet_us },
     ];
 
-    // Log scale from 0.1 us to 200 us (showing 125 us 8 kHz deadline clearly)
     const logMin = Math.log10(0.08);
     const logMax = Math.log10(200);
     const toY = (us) => pad.t + ph * (1 - (Math.log10(Math.max(0.08, us)) - logMin) / (logMax - logMin));
@@ -1298,7 +1986,6 @@
       ctx.fillText(`${tick} us`, 6, y + 3);
     }
 
-    // 125 us 8 kHz budget line
     const y125 = toY(125);
     ctx.strokeStyle = COLORS.fault;
     ctx.setLineDash([4, 3]);
@@ -1329,7 +2016,6 @@
       ctx.fillText(fmt(m.uma, m.uma < 1 ? 2 : 1), cx + 2, yUma - 4);
     });
 
-    // Legend
     ctx.fillStyle = COLORS.nominal;
     ctx.fillRect(pad.l, 6, 10, 6);
     ctx.fillStyle = COLORS.inkSec;
@@ -1343,19 +2029,18 @@
   /* ======================== BOOTSTRAP ======================== */
   async function init() {
     wireTabsAndShortcuts();
+    wireRedTeamControls();
 
     const resp = await fetch("data/evidence_bundle.json");
     if (!resp.ok) throw new Error(`Failed to load evidence_bundle.json: HTTP ${resp.status}`);
     state.bundle = await resp.json();
 
-    // Update Dan 610 ms ledger from verified JSON
     const dan = state.bundle.sitl.dan_610ms_question_findings;
     $("m-twin-lead").textContent = `${fmt(dan.type2_500ms_twin_reference_lead_ms, 1)} ms`;
     $("m-pw-lead").textContent = `${fmt(dan.type2_500ms_post_wake_fifo_lead_ms, 1)} ms`;
     $("m-raw-lead").textContent = `${fmt(dan.type2_500ms_reference_free_raw_lead_ms, 1)} ms`;
     $("m-aoi-ratio").textContent = `${fmt(dan.type2_500ms_aoi_excess_ratio_fifo_over_latest, 2)}x`;
 
-    // Wire SITL controls
     renderSitlControls();
     updateSitlHeader();
     renderSitlRunsTable();
@@ -1390,20 +2075,18 @@
       });
     });
 
-    // Init View 2 & View 3
     renderBlackboxViewInit();
     renderSiliconViewInit();
-    drawSitlCanvases();
 
     window.addEventListener("resize", () => {
-      if (state.activeView === "sitl") drawSitlCanvases();
+      if (state.activeView === "redteam") drawRedTeamCanvases();
+      else if (state.activeView === "sitl") drawSitlCanvases();
       else if (state.activeView === "blackbox") {
         drawBblTraceCanvas();
         drawParetoCanvas();
       } else if (state.activeView === "silicon") drawWcetCanvas();
     });
 
-    // Load live WASM module and verify cross-silicon bit-exact hash
     await loadWasm();
   }
 

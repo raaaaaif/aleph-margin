@@ -1,0 +1,60 @@
+{
+  "provenance": "elodin_db_replay_measured",
+  "daemon_binary": "crates/aleph-margin-guard (zero-dependency Impeller2 v0.22.0 TCP)",
+  "imu_rate_hz": 770.0,
+  "stall_injected_ms": 300,
+  "stock_fifo_run": {
+    "provenance": "elodin_db_replay_measured",
+    "db_addr": "127.0.0.1:2610",
+    "drain_latest": false,
+    "inject_stall_ms": 300,
+    "frames_processed": 650,
+    "last_imu_seq": 681,
+    "stale_frames_skipped": 0,
+    "published_rows": 650,
+    "max_aoi_ms": 299.93,
+    "max_sr_wealth": 500.0,
+    "alarmed": true,
+    "dominant_cause": "TIMING_STALE_DRIFT",
+    "trace_hash_hex": "0xb8db51a01800dcd7",
+    "step_mean_ns": 888.4,
+    "db_components_verified": [
+      "imu.capture_us",
+      "imu.gyro",
+      "imu.seq",
+      "margin.aoi_ms",
+      "margin.plant_score",
+      "margin.root_cause",
+      "margin.sr_wealth"
+    ],
+    "db_written_aoi_rows": 650,
+    "db_written_max_aoi_ms": 299.93
+  },
+  "drain_latest_run": {
+    "provenance": "elodin_db_replay_measured",
+    "db_addr": "127.0.0.1:2620",
+    "drain_latest": true,
+    "inject_stall_ms": 300,
+    "frames_processed": 650,
+    "last_imu_seq": 915,
+    "stale_frames_skipped": 236,
+    "published_rows": 650,
+    "max_aoi_ms": 0.39,
+    "max_sr_wealth": 0.65,
+    "alarmed": false,
+    "dominant_cause": "NOMINAL",
+    "trace_hash_hex": "0xc97b86cad6163597",
+    "step_mean_ns": 1308.5,
+    "db_components_verified": [
+      "imu.capture_us",
+      "imu.gyro",
+      "imu.seq",
+      "margin.aoi_ms",
+      "margin.plant_score",
+      "margin.root_cause",
+      "margin.sr_wealth"
+    ],
+    "db_written_aoi_rows": 650,
+    "db_written_max_aoi_ms": 0.39
+  }
+}

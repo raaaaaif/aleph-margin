@@ -3,8 +3,11 @@
 //!
 //! Runs the exact `#![no_std]` zero-allocation `margin-core` engine alongside Jetson Orin
 //! BPMP/devfreq EMC memory-clock telemetry (closing the EMC blind spot in `fsw/tegrastats-bridge`)
-//! and connects to `elodin-db` on `127.0.0.1:2240`.
+//! and speaks native Elodin `v0.22.0` Impeller2 binary TCP directly to `elodin-db` on `127.0.0.1:2240`.
 
+mod impeller;
+
+use impeller::ImpellerClient;
 use margin_core::{GuardConfig, MarginGuard, SampleInput};
 use serde::Serialize;
 use std::env;
@@ -27,6 +30,24 @@ struct SelfTestReport {
     nominal_alarms: u64,
     injected_stall_cause: &'static str,
     deterministic_trace_hash_hex: String,
+    step_mean_ns: f64,
+}
+
+#[derive(Debug, Serialize)]
+struct LiveDbReport {
+    provenance: &'static str,
+    db_addr: String,
+    drain_latest: bool,
+    inject_stall_ms: u64,
+    frames_processed: u64,
+    last_imu_seq: u64,
+    stale_frames_skipped: u64,
+    published_rows: u64,
+    max_aoi_ms: f32,
+    max_sr_wealth: f32,
+    alarmed: bool,
+    dominant_cause: &'static str,
+    trace_hash_hex: String,
     step_mean_ns: f64,
 }
 
@@ -102,7 +123,6 @@ fn run_self_test(db_addr: &str, arl_b: f32) -> ExitCode {
 
     for k in 0..ticks {
         let t_us = k * 1_250; // 800 Hz Aleph MEKF cadence
-        // Clean for first 1200 ticks (1.5 s), then simulate 300 ms TCP SO_RCVBUF backlog
         let cap_us = if k < 1_200 {
             t_us
         } else if k < 1_440 {
@@ -164,50 +184,94 @@ fn run_self_test(db_addr: &str, arl_b: f32) -> ExitCode {
     }
 }
 
-fn run_daemon(db_addr: &str, sample_hz: f32, arl_b: f32, max_ticks: Option<u64>) -> ExitCode {
+/// Live Impeller2 binary TCP stream mode against unmodified `elodin-db v0.22.0`.
+/// Subscribes to `imu.gyro`, `imu.capture_us`, `imu.seq`, steps `margin-core`, and
+/// publishes `margin.aoi_ms`, `margin.sr_wealth`, `margin.plant_score`, `margin.root_cause`
+/// directly back into `elodin-db`.
+fn run_live_db(
+    db_addr: &str,
+    sample_hz: f32,
+    arl_b: f32,
+    max_ticks: Option<u64>,
+    drain_latest: bool,
+    inject_stall_ms: u64,
+) -> ExitCode {
+    let Ok(sock_addr) = db_addr.parse::<SocketAddr>() else {
+        eprintln!("[aleph-margin-guard] invalid socket address: {db_addr}");
+        return ExitCode::from(2);
+    };
+
+    let mut client = match ImpellerClient::connect(sock_addr, Duration::from_secs(3)) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("[aleph-margin-guard] connect {db_addr} failed: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    if let Err(e) = client.register_margin_output() {
+        eprintln!("[aleph-margin-guard] register_margin_output failed: {e}");
+        return ExitCode::from(1);
+    }
+    if let Err(e) = client.subscribe_imu() {
+        eprintln!("[aleph-margin-guard] subscribe_imu failed: {e}");
+        return ExitCode::from(1);
+    }
+
     let cfg = GuardConfig {
         sample_hz,
-        nominal_aoi_ms: 6.0,
+        nominal_aoi_ms: 8.0,
         arl_threshold_b: arl_b,
+        block_us: 25_000,
+        calib_blocks: 16,
         ..Default::default()
     };
     let mut guard = MarginGuard::new(cfg);
 
-    let period = Duration::from_secs_f64(1.0 / (sample_hz.max(10.0) as f64));
-    let mut tick = 0u64;
     let mut emc_cached = read_orin_emc_mhz();
     let mut gpu_cached = read_orin_gpu_load_pct();
+    let mut frames_processed = 0u64;
+    let mut last_imu_seq = 0u64;
+    let mut stale_frames_skipped = 0u64;
+    let mut published_rows = 0u64;
+    let mut max_aoi_ms = 0.0_f32;
+    let mut max_sr_wealth = 0.0_f32;
+    let mut alarmed = false;
+    let mut dominant_cause = "NOMINAL";
+    let mut stall_done = false;
+    let mut step_ns_acc = 0u128;
 
-    let connected = db_addr
-        .parse::<SocketAddr>()
-        .ok()
-        .and_then(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(500)).ok())
-        .is_some();
-
-    eprintln!(
-        "[aleph-margin-guard] started hz={sample_hz} arl_b={arl_b} db={db_addr} db_reachable={connected} emc_mhz={emc_cached:?}"
-    );
-
-    loop {
-        if let Some(lim) = max_ticks
-            && tick >= lim
-        {
-            break;
+    let limit = max_ticks.unwrap_or(u64::MAX);
+    while frames_processed < limit {
+        if inject_stall_ms > 0 && !stall_done && frames_processed == 300 {
+            stall_done = true;
+            std::thread::sleep(Duration::from_millis(inject_stall_ms));
         }
-        let t_loop = Instant::now();
-        let t_us = now_us();
 
-        // Poll Orin EMC + GPU load at ~10 Hz (never blocking the 800 Hz hot loop)
-        if tick.is_multiple_of(80) {
+        let pkt_res = client.next_imu(drain_latest);
+        let (pkt, skipped) = match pkt_res {
+            Ok(Some(v)) => v,
+            Ok(None) => break,
+            Err(e) => {
+                eprintln!("[aleph-margin-guard] stream ended: {e}");
+                break;
+            }
+        };
+
+        stale_frames_skipped = stale_frames_skipped.saturating_add(skipped as u64);
+        last_imu_seq = pkt.seq;
+        if frames_processed.is_multiple_of(80) {
             emc_cached = read_orin_emc_mhz();
             gpu_cached = read_orin_gpu_load_pct();
         }
 
+        let recv_us = now_us();
+        let t_step = Instant::now();
         let out = guard.step(SampleInput {
-            time_us: t_us,
-            capture_time_us: Some(t_us),
-            gyro_rad_s: [0.0, 0.0, 0.0],
-            setpoint_rad_s: [0.0, 0.0, 0.0],
+            time_us: recv_us,
+            capture_time_us: Some(pkt.capture_us),
+            gyro_rad_s: pkt.gyro_rad_s,
+            setpoint_rad_s: pkt.gyro_rad_s,
             motors_norm: [0.25, 0.25, 0.25, 0.25],
             applied_torque_nm: None,
             applied_pid_sum: None,
@@ -215,37 +279,76 @@ fn run_daemon(db_addr: &str, sample_hz: f32, arl_b: f32, max_ticks: Option<u64>)
             emc_mhz: emc_cached,
             gpu_load_pct: gpu_cached,
         });
+        step_ns_acc += t_step.elapsed().as_nanos();
 
-        if tick.is_multiple_of((sample_hz as u64).max(1)) {
-            println!(
-                "{{\"tick\":{},\"time_us\":{},\"aoi_ms\":{:.2},\"sr_wealth\":{:.2},\"cause\":\"{}\",\"emc_mhz\":{},\"hash\":\"0x{:016x}\"}}",
-                tick,
-                t_us,
+        if out.timing.aoi_ms > max_aoi_ms {
+            max_aoi_ms = out.timing.aoi_ms;
+        }
+        if out.edet.sr_wealth > max_sr_wealth {
+            max_sr_wealth = out.edet.sr_wealth;
+        }
+        if out.edet.alarm_active {
+            alarmed = true;
+            dominant_cause = out.root_cause.as_str();
+        }
+
+        // Publish margin telemetry back into elodin-db (preserve capture_us timestamp!)
+        if client
+            .publish_margin(
+                pkt.capture_us as i64,
                 out.timing.aoi_ms,
                 out.edet.sr_wealth,
-                out.root_cause.as_str(),
-                emc_cached
-                    .map(|v| format!("{v:.1}"))
-                    .unwrap_or_else(|| "null".to_string()),
-                guard.trace_hash()
-            );
+                out.warp.plant_score,
+                out.root_cause as u8,
+            )
+            .is_ok()
+        {
+            published_rows += 1;
         }
 
-        tick += 1;
-        if let Some(rem) = period.checked_sub(t_loop.elapsed()) {
-            std::thread::sleep(rem);
-        }
+        frames_processed += 1;
     }
 
-    ExitCode::SUCCESS
+    let report = LiveDbReport {
+        provenance: "elodin_db_replay_measured",
+        db_addr: db_addr.to_string(),
+        drain_latest,
+        inject_stall_ms,
+        frames_processed,
+        last_imu_seq,
+        stale_frames_skipped,
+        published_rows,
+        max_aoi_ms: (max_aoi_ms * 100.0).round() / 100.0,
+        max_sr_wealth: (max_sr_wealth * 100.0).round() / 100.0,
+        alarmed,
+        dominant_cause,
+        trace_hash_hex: format!("0x{:016x}", guard.trace_hash()),
+        step_mean_ns: if frames_processed > 0 {
+            ((step_ns_acc as f64 / frames_processed as f64) * 10.0).round() / 10.0
+        } else {
+            0.0
+        },
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
+    );
+
+    if frames_processed > 0 && published_rows > 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let mut db_addr = "127.0.0.1:2240".to_string();
-    let mut sample_hz = 800.0_f32;
+    let mut sample_hz = 770.0_f32;
     let mut arl_b = 120.0_f32;
     let mut self_test = false;
+    let mut drain_latest = true;
+    let mut inject_stall_ms = 0u64;
     let mut max_ticks: Option<u64> = None;
 
     let mut i = 0;
@@ -255,16 +358,28 @@ fn main() -> ExitCode {
                 self_test = true;
                 i += 1;
             }
+            "--stock-fifo" => {
+                drain_latest = false;
+                i += 1;
+            }
+            "--drain-latest" => {
+                drain_latest = true;
+                i += 1;
+            }
             "--db-addr" if i + 1 < args.len() => {
                 db_addr = args[i + 1].clone();
                 i += 2;
             }
             "--hz" if i + 1 < args.len() => {
-                sample_hz = args[i + 1].parse().unwrap_or(800.0);
+                sample_hz = args[i + 1].parse().unwrap_or(770.0);
                 i += 2;
             }
             "--arl-b" if i + 1 < args.len() => {
                 arl_b = args[i + 1].parse().unwrap_or(120.0);
+                i += 2;
+            }
+            "--inject-stall-ms" if i + 1 < args.len() => {
+                inject_stall_ms = args[i + 1].parse().unwrap_or(0);
                 i += 2;
             }
             "--max-ticks" if i + 1 < args.len() => {
@@ -278,6 +393,13 @@ fn main() -> ExitCode {
     if self_test {
         run_self_test(&db_addr, arl_b)
     } else {
-        run_daemon(&db_addr, sample_hz, arl_b, max_ticks)
+        run_live_db(
+            &db_addr,
+            sample_hz,
+            arl_b,
+            max_ticks,
+            drain_latest,
+            inject_stall_ms,
+        )
     }
 }
