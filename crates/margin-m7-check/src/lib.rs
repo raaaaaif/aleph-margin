@@ -65,6 +65,7 @@ pub extern "C" fn aleph_m7_guard_step(
             setpoint_rad_s: [sx, sy, sz],
             motors_norm: [m0, m1, m2, m3],
             applied_torque_nm: None,
+            applied_pid_sum: None,
             outer_guidance_xy: None,
             emc_mhz: None,
             gpu_load_pct: None,

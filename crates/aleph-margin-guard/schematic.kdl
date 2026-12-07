@@ -1,0 +1,12 @@
+// Native Elodin Editor schematic for live Aleph `aleph-margin-guard` telemetry
+tabs {
+  hsplit name="Aleph Margin Guard" {
+    viewport name="Aleph Attitude (MEKF)" pos="(0,0,0,1, 1.8,-1.8,1.2)" look_at="aleph.world_pos" show_grid=#true active=#true
+    vsplit share=0.45 {
+      graph "margin.aoi_ms,margin.emc_pressure" name="Channel 1: Dual-Clock AoI (ms) & Orin EMC Pressure"
+      graph "margin.dsnr_inner,margin.est_lag_ms" name="Channel 2: Closed-Loop Phase dSNR & Causal Lag (ms)"
+      graph "margin.plant_score" name="Channel 3: WARP INT8 Rigid-Body Plant Residual"
+      graph "margin.sr_wealth,margin.alarm" name="Channel 4: Ramdas E-Detector SR Wealth & Root Cause"
+    }
+  }
+}

@@ -253,7 +253,8 @@ impl PhaseMonitor {
             let a = self.applied_buf[slot];
             let fn2 = f[0] * f[0] + f[1] * f[1] + f[2] * f[2];
             let an2 = a[0] * a[0] + a[1] * a[1] + a[2] * a[2];
-            if fn2 > 1e-6 && an2 > 1e-6 {
+            // Gate strictly above BMI270 gyro noise floor so calm hover/cruise never triggers noise lag
+            if fn2 > 4.0e-4 && an2 > 4.0e-4 {
                 let fn_norm = sqrtf(fn2);
                 let u = [f[0] / fn_norm, f[1] / fn_norm, f[2] / fn_norm];
                 let proj = u[0] * a[0] + u[1] * a[1] + u[2] * a[2];
@@ -272,12 +273,12 @@ impl PhaseMonitor {
             }
         }
 
-        let dsnr_inner = if active_cnt >= 4 {
+        let dsnr_inner = if active_cnt >= 8 {
             (sig_sum / (err_sum + 1e-4)).min(10.0)
         } else {
             2.0
         };
-        let rev_frac_inner = if active_cnt >= 4 {
+        let rev_frac_inner = if active_cnt >= 8 {
             (rev_cnt as f32) / (active_cnt as f32)
         } else {
             0.0
@@ -318,8 +319,8 @@ impl PhaseMonitor {
 
         let bin_ms = self.nominal_dt_s * (self.decim_factor as f32) * 1000.0;
         let corr_denom = sqrtf(norm_f * norm_a) / (filled as f32) + 1e-6;
-        // Only report nonzero transport lag if delayed correlation significantly beats lag-0
-        let est_lag_ms = if active_cnt >= 6 && best_lag > 0 && (best_corr - zero_corr) / corr_denom > 0.08 {
+        // Only report nonzero transport lag if active signal exists and delayed correlation beats lag-0 cleanly
+        let est_lag_ms = if active_cnt >= 8 && best_lag > 0 && (best_corr - zero_corr) / corr_denom > 0.18 {
             (best_lag as f32) * bin_ms
         } else {
             0.0

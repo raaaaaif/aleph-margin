@@ -77,6 +77,9 @@ pub struct SampleInput {
     pub motors_norm: [f32; 4],
     /// Optional explicit applied torque [tx, ty, tz] in N*m (if available directly from PID/LQR).
     pub applied_torque_nm: Option<[f32; 3]>,
+    /// Optional signed inner-loop PID controller sum (e.g. Betaflight axisP+D+F) for Channel 2
+    /// phase comparison without altering Channel 3 physical motor-mixer torque scaling.
+    pub applied_pid_sum: Option<[f32; 3]>,
     /// Optional outer-loop guidance `(applied_accel_xy, ideal_accel_xy)` for SITL/Aleph autonomy.
     pub outer_guidance_xy: Option<([f32; 2], [f32; 2])>,
     /// Optional Jetson Orin EMC memory clock (MHz).
@@ -109,6 +112,7 @@ pub struct MarginGuard {
     ticks: u64,
     first_alarm_time_us: Option<u64>,
     first_alarm_cause: RootCause,
+    last_active_fault_cause: RootCause,
     /// Deterministic 64-bit FNV-1a running trace digest for cross-target bit-exact verification.
     trace_hash: u64,
 }
@@ -126,6 +130,7 @@ impl MarginGuard {
             ticks: 0,
             first_alarm_time_us: None,
             first_alarm_cause: RootCause::Nominal,
+            last_active_fault_cause: RootCause::Nominal,
             trace_hash: 0xcbf2_9ce4_8422_2325,
         }
     }
@@ -157,6 +162,7 @@ impl MarginGuard {
             core::ptr::addr_of_mut!((*ptr).ticks).write(0);
             core::ptr::addr_of_mut!((*ptr).first_alarm_time_us).write(None);
             core::ptr::addr_of_mut!((*ptr).first_alarm_cause).write(RootCause::Nominal);
+            core::ptr::addr_of_mut!((*ptr).last_active_fault_cause).write(RootCause::Nominal);
             core::ptr::addr_of_mut!((*ptr).trace_hash).write(0xcbf2_9ce4_8422_2325);
             slot.assume_init_mut()
         }
@@ -191,6 +197,7 @@ impl MarginGuard {
         self.ticks = 0;
         self.first_alarm_time_us = None;
         self.first_alarm_cause = RootCause::Nominal;
+        self.last_active_fault_cause = RootCause::Nominal;
         self.trace_hash = 0xcbf2_9ce4_8422_2325;
     }
 
@@ -247,7 +254,12 @@ impl MarginGuard {
             WarpResidualMonitor::mix_quad_x_torque(&self.cfg.airframe, thrust)
         });
 
-        let phase = self.phase.update(dt_s, gyro, sp, applied_tau, outer);
+        let phase_applied = match input.applied_pid_sum {
+            Some(p) if all_finite_bounded_3(p, 100.0) => p,
+            _ => applied_tau,
+        };
+
+        let phase = self.phase.update(dt_s, gyro, sp, phase_applied, outer);
         let warp = self.warp.update(dt_s, gyro, motors, torque, self.edet.is_calibrating());
 
         let mut combined_score = 0.0_f32;
@@ -270,7 +282,20 @@ impl MarginGuard {
             timing.dt_us.max(1.0) as u64,
         );
 
-        let root_cause = classify_root_cause(input_valid, &timing, &phase, &warp, &edet);
+        let raw_cause = classify_root_cause(input_valid, &timing, &phase, &warp, &edet);
+        let timing_hot = timing.timing_score >= 0.75 || timing.aoi_ms >= 25.0 || phase.phase_score >= 0.75;
+        let plant_hot = warp.plant_score >= 0.90;
+        let root_cause = if !edet.alarm_active {
+            self.last_active_fault_cause = RootCause::Nominal;
+            raw_cause
+        } else if timing_hot || plant_hot || !input_valid {
+            self.last_active_fault_cause = raw_cause;
+            raw_cause
+        } else if self.last_active_fault_cause != RootCause::Nominal {
+            self.last_active_fault_cause
+        } else {
+            raw_cause
+        };
         if edet.alarm_active && self.first_alarm_time_us.is_none() {
             self.first_alarm_time_us = Some(input.time_us);
             self.first_alarm_cause = root_cause;
@@ -385,6 +410,7 @@ mod tests {
                 setpoint_rad_s: [0.05, -0.02, 0.01],
                 motors_norm: [0.25, 0.25, 0.25, 0.25],
                 applied_torque_nm: None,
+                applied_pid_sum: None,
                 outer_guidance_xy: None,
                 emc_mhz: Some(2133.0),
                 gpu_load_pct: Some(20.0),
@@ -508,6 +534,7 @@ mod tests {
                 setpoint_rad_s: [sp_filt, 0.0, 0.0],
                 motors_norm: [0.25, 0.25, 0.25, 0.25],
                 applied_torque_nm: Some([tau_x, 0.0, 0.0]),
+                applied_pid_sum: None,
                 outer_guidance_xy: None,
                 emc_mhz: Some(2133.0),
                 gpu_load_pct: Some(15.0),
@@ -541,6 +568,7 @@ mod tests {
                 setpoint_rad_s: [0.1, 0.0, 0.0],
                 motors_norm: [0.25, 0.25, 0.25, 0.25],
                 applied_torque_nm: Some([0.0, 0.0, 0.0]),
+                applied_pid_sum: None,
                 outer_guidance_xy: None,
                 emc_mhz: Some(800.0),
                 gpu_load_pct: Some(95.0),
@@ -562,6 +590,7 @@ mod tests {
                 setpoint_rad_s: [0.0, 0.0, 0.0],
                 motors_norm: m,
                 applied_torque_nm: None,
+                applied_pid_sum: None,
                 outer_guidance_xy: None,
                 emc_mhz: Some(2133.0),
                 gpu_load_pct: Some(15.0),
@@ -595,6 +624,7 @@ mod tests {
                     setpoint_rad_s: sp,
                     motors_norm: mot,
                     applied_torque_nm: None,
+                    applied_pid_sum: None,
                     outer_guidance_xy: None,
                     emc_mhz: None,
                     gpu_load_pct: None,

@@ -272,6 +272,16 @@ pub struct WarpResidualMonitor {
     alpha_pred_lpf: [f32; 3],
     resid_ema: f32,
     baseline_resid: f32,
+    /// Online causal cross-airframe gain scale (adapts across 3"/5"/7" real quads while
+    /// preserving directional Euler balance to catch asymmetric motor/prop faults).
+    airframe_gain: f32,
+    meas_norm_ema: f32,
+    pred_norm_ema: f32,
+    /// Matched-time-constant EMA of excitation norm so stick stops never create denominator-lag spikes.
+    motion_ema: f32,
+    /// Slow CG/GoPro/battery static trim torque estimator (tau ~ 1.8 s, frozen during faults)
+    /// so real asymmetric physical quads do not false-alarm on steady I-term motor trim.
+    tau_trim_ema: [f32; 3],
     calib_sum: f32,
     calib_count: u32,
     has_prev: bool,
@@ -293,6 +303,11 @@ impl WarpResidualMonitor {
             alpha_pred_lpf: [0.0; 3],
             resid_ema: 0.0,
             baseline_resid: 25.0, // rad/s^2 nominal vibration floor before online calibration
+            airframe_gain: 1.0,
+            meas_norm_ema: 0.0,
+            pred_norm_ema: 0.0,
+            motion_ema: 0.0,
+            tau_trim_ema: [0.0; 3],
             calib_sum: 0.0,
             calib_count: 0,
             has_prev: false,
@@ -305,6 +320,11 @@ impl WarpResidualMonitor {
         self.alpha_lpf = [0.0; 3];
         self.alpha_pred_lpf = [0.0; 3];
         self.resid_ema = 0.0;
+        self.airframe_gain = 1.0;
+        self.meas_norm_ema = 0.0;
+        self.pred_norm_ema = 0.0;
+        self.motion_ema = 0.0;
+        self.tau_trim_ema = [0.0; 3];
         self.calib_sum = 0.0;
         self.calib_count = 0;
         self.has_prev = false;
@@ -363,7 +383,7 @@ impl WarpResidualMonitor {
         }
         self.prev_gyro = gyro;
 
-        // Rigid-body Euler balance: J * alpha_hat = tau_cmd - drag * omega - omega x (J * omega)
+        // Rigid-body Euler balance: J * alpha_hat = (tau_cmd - tau_trim) - drag * omega - omega x (J * omega)
         let ix = self.params.inertia_diag[0].max(1e-5);
         let iy = self.params.inertia_diag[1].max(1e-5);
         let iz = self.params.inertia_diag[2].max(1e-5);
@@ -375,27 +395,78 @@ impl WarpResidualMonitor {
             gyro[0] * jw[1] - gyro[1] * jw[0],
         ];
 
+        let motors_mean = 0.25 * (motors_norm[0] + motors_norm[1] + motors_norm[2] + motors_norm[3]);
+        let airborne = motors_mean > 0.12 || explicit_torque.is_some();
+
+        // Update slow static CG-trim estimator (~1.5 s tau) during airborne nominal flight
+        // so real physical quads with GoPro / off-center LiPo CG trim do not false-alarm,
+        // while sudden motor loss / ESC desync still produces an unmodeled torque step.
+        let trim_alpha = if is_calibrating {
+            (dt / (dt + 0.18)).clamp(0.005, 0.25)
+        } else {
+            (dt / (dt + 1.5)).clamp(1e-4, 0.025)
+        };
+        let j_arr = [ix, iy, iz];
+        if airborne && (is_calibrating || self.resid_ema < self.baseline_resid * 3.0 + 1.2 * self.motion_ema) {
+            for i in 0..3 {
+                let implied_trim = tau_cmd[i] - j_arr[i] * self.alpha_lpf[i];
+                self.tau_trim_ema[i] += trim_alpha * (implied_trim - self.tau_trim_ema[i]);
+            }
+        }
+        let tau_ac = [
+            tau_cmd[0] - self.tau_trim_ema[0],
+            tau_cmd[1] - self.tau_trim_ema[1],
+            tau_cmd[2] - self.tau_trim_ema[2],
+        ];
+
         // Learned INT8 aerodynamic/inflow residual correction (scaled input)
         let net_in = [
             (gyro[0] * 0.1).clamp(-2.0, 2.0),
             (gyro[1] * 0.1).clamp(-2.0, 2.0),
             (gyro[2] * 0.1).clamp(-2.0, 2.0),
-            tau_cmd[0].clamp(-2.0, 2.0),
-            tau_cmd[1].clamp(-2.0, 2.0),
-            tau_cmd[2].clamp(-2.0, 2.0),
+            tau_ac[0].clamp(-2.0, 2.0),
+            tau_ac[1].clamp(-2.0, 2.0),
+            tau_ac[2].clamp(-2.0, 2.0),
         ];
         let tau_res_corr = self.net_int8.forward(net_in);
 
         // Pass predicted angular acceleration through the IDENTICAL state-variable LPF (a_lpf)
         // as measured alpha_lpf so crisp stick steps never create derivative-lag false residuals!
-        let mut ext_tau = [0.0_f32; 3];
-        let mut alpha_err = [0.0_f32; 3];
-        let j_arr = [ix, iy, iz];
         for i in 0..3 {
-            let net_tau = tau_cmd[i] - self.params.angular_drag[i] * gyro[i] - gyroscopic[i] + tau_res_corr[i];
+            let net_tau = tau_ac[i] - self.params.angular_drag[i] * gyro[i] - gyroscopic[i] + tau_res_corr[i];
             let alpha_pred_raw = net_tau / j_arr[i];
             self.alpha_pred_lpf[i] += a_lpf * (alpha_pred_raw - self.alpha_pred_lpf[i]);
-            alpha_err[i] = self.alpha_lpf[i] - self.alpha_pred_lpf[i];
+        }
+
+        // Slow causal airframe inertia-ratio tracker (~2.5 s tau) when predicted & measured
+        // accelerations are positively aligned (handles 3"/5"/7" real quads without masking faults)
+        let meas_n = sqrtf(
+            self.alpha_lpf[0] * self.alpha_lpf[0]
+                + self.alpha_lpf[1] * self.alpha_lpf[1]
+                + self.alpha_lpf[2] * self.alpha_lpf[2],
+        );
+        let pred_n = sqrtf(
+            self.alpha_pred_lpf[0] * self.alpha_pred_lpf[0]
+                + self.alpha_pred_lpf[1] * self.alpha_pred_lpf[1]
+                + self.alpha_pred_lpf[2] * self.alpha_pred_lpf[2],
+        );
+        let align_dot = self.alpha_lpf[0] * self.alpha_pred_lpf[0]
+            + self.alpha_lpf[1] * self.alpha_pred_lpf[1]
+            + self.alpha_lpf[2] * self.alpha_pred_lpf[2];
+        if pred_n > 15.0 && meas_n > 15.0 && align_dot > 0.5 * meas_n * pred_n {
+            let g_alpha = (dt / (dt + 2.5)).clamp(1e-4, 0.02);
+            self.meas_norm_ema += g_alpha * (meas_n - self.meas_norm_ema);
+            self.pred_norm_ema += g_alpha * (pred_n - self.pred_norm_ema);
+            if self.pred_norm_ema > 10.0 {
+                let ratio = (self.meas_norm_ema / self.pred_norm_ema).clamp(0.15, 3.0);
+                self.airframe_gain += g_alpha * (ratio - self.airframe_gain);
+            }
+        }
+
+        let mut ext_tau = [0.0_f32; 3];
+        let mut alpha_err = [0.0_f32; 3];
+        for i in 0..3 {
+            alpha_err[i] = self.alpha_lpf[i] - self.airframe_gain * self.alpha_pred_lpf[i];
             ext_tau[i] = j_arr[i] * alpha_err[i];
         }
 
@@ -408,18 +479,27 @@ impl WarpResidualMonitor {
 
         let ema_a = (dt / (dt + 0.025)).clamp(0.01, 0.5);
         self.resid_ema += ema_a * (resid_norm - self.resid_ema);
+        // Exact matched-time-constant EMA of MEASURED angular acceleration so crisp FPV
+        // flips & stick-stops decay identically in numerator & denominator, while dead-motor
+        // / ESC-desync stalls (huge commanded torque, low measured acceleration) spike sharply.
+        self.motion_ema += ema_a * (meas_n - self.motion_ema);
 
-        if is_calibrating && self.calib_count < 2000 {
+        if airborne && self.calib_count < 800 && self.resid_ema < 110.0 {
             self.calib_sum += self.resid_ema;
             self.calib_count += 1;
             let mean = self.calib_sum / (self.calib_count as f32);
-            self.baseline_resid = mean.max(15.0);
+            // Track airborne nominal floor while rejecting immediate post-liftoff crash oscillations
+            self.baseline_resid = mean.max(self.baseline_resid * 0.999).max(20.0);
         }
 
-        // Normalize plant residual against calibrated nominal baseline + maneuver scale
         let omega_mag = sqrtf(gyro[0] * gyro[0] + gyro[1] * gyro[1] + gyro[2] * gyro[2]);
-        let adaptive_scale = self.baseline_resid * (1.0 + 0.18 * omega_mag);
-        let plant_score = ((self.resid_ema - adaptive_scale) / (adaptive_scale + 10.0)).max(0.0);
+        let adaptive_scale =
+            self.baseline_resid * (1.25 + 0.45 * omega_mag) + 0.95 * self.motion_ema;
+        let plant_score = if airborne {
+            ((self.resid_ema - adaptive_scale) / (adaptive_scale + 25.0)).max(0.0)
+        } else {
+            0.0
+        };
 
         WarpMetrics {
             plant_resid_rad_s2: self.resid_ema,

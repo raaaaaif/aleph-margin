@@ -5,10 +5,12 @@
 *.elf
 *.map
 *.bin
-!blackbox_corpus/**/*.bbl
-!blackbox_corpus/**/*.bfl
-!blackbox_corpus/**/*.BBL
-!blackbox_corpus/**/*.BFL
+# Large downloaded real blackbox corpus (reproducibly fetched & SHA-256 verified by scripts/fetch_blackbox_corpus.py)
+blackbox_corpus/*.bbl
+blackbox_corpus/*.bfl
+blackbox_corpus/*.BBL
+blackbox_corpus/*.BFL
+sitl/saved_dbs/
 
 # Python & Node
 .venv/

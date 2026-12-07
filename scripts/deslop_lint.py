@@ -31,7 +31,7 @@ BANNED_CSS_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 TEXT_EXTS = {".md", ".txt", ".html", ".js"}
 CSS_EXTS = {".css"}
-SKIP_DIRS = {".git", "target", "node_modules", ".venv", "pkg", "blackbox_corpus", "evidence"}
+SKIP_DIRS = {".git", "target", "node_modules", ".venv", "pkg", "blackbox_corpus", "evidence", "betaflight", "saved_dbs"}
 SKIP_FILES = {"DESIGN.md", "deslop_lint.py"}
 
 

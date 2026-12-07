@@ -1,0 +1,13 @@
+{
+  "case_id": "ood_actuator_motor0_loss50",
+  "provenance": "sitl_lockstep_measured",
+  "expected_breach": false,
+  "expected_root_cause": "ACTUATOR_PLANT_FAULT",
+  "expected_trace_hash_hex": "0x2286809908665df1",
+  "max_abs_y_m": 0.9809,
+  "max_aoi_ms": 0.0,
+  "max_plant_score": 2.766,
+  "reference_free_lead_time_ms": null,
+  "post_wake_lead_time_ms": null,
+  "twin_reference_drift_lead_ms": null
+}

@@ -1,0 +1,13 @@
+{
+  "case_id": "type1_nominal_clean",
+  "provenance": "sitl_lockstep_measured",
+  "expected_breach": false,
+  "expected_root_cause": "NOMINAL",
+  "expected_trace_hash_hex": "0x89a28478dfcedcd7",
+  "max_abs_y_m": 1.012,
+  "max_aoi_ms": 0.0,
+  "max_plant_score": 0.0,
+  "reference_free_lead_time_ms": null,
+  "post_wake_lead_time_ms": null,
+  "twin_reference_drift_lead_ms": null
+}

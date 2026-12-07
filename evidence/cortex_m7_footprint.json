@@ -4,29 +4,29 @@
   "target_cpu": "cortex-m7 (STM32H747XI, FPv5-D16)",
   "compiler_profile": "release (opt-level=s, lto=true, codegen-units=1, panic=abort, --gc-sections)",
   "sections_bytes": {
-    "text": 11876,
+    "text": 12764,
     "rodata": 264,
     "data": 0,
-    "bss": 3784,
-    "total_flash_bytes": 12140,
-    "total_dtcm_sram_bytes": 3784
+    "bss": 3808,
+    "total_flash_bytes": 13028,
+    "total_dtcm_sram_bytes": 3808
   },
   "stm32h747_utilization_pct": {
-    "flash_1024kb_pct": 1.1578,
-    "dtcm_128kb_pct": 2.887
+    "flash_1024kb_pct": 1.2424,
+    "dtcm_128kb_pct": 2.9053
   },
   "link_time_zero_panic_proof": {
     "reachable_panic_or_unwind_symbols": [],
     "zero_panics_verified": true
   },
   "stack_frames_bytes": {
-    "aleph_m7_guard_step": 448,
+    "aleph_m7_guard_step": 480,
     "aleph_m7_guard_init": 3848,
     "largest_function_name": "aleph_m7_guard_init",
     "largest_function_bytes": 3848,
     "all_entry_and_top": {
       "aleph_m7_guard_init": 3848,
-      "aleph_m7_guard_step": 448,
+      "aleph_m7_guard_step": 480,
       "_ZN11margin_core5clock15ClockSkewFilter6update17ha2e6238a771c4ee9E": 96,
       "_RNvNtCs7NhdfSRABLd_17compiler_builtins3mem6memcpy": 84,
       "__floattidf": 80,
@@ -38,18 +38,18 @@
     }
   },
   "hardware_fpu_instructions": {
-    "total_vfp_ops": 939,
+    "total_vfp_ops": 1055,
     "top_ops": {
-      "vldr": 228,
-      "vcmp.f32": 112,
-      "vmov.f32": 103,
-      "vstr": 94,
-      "vmul.f32": 63,
-      "vadd.f32": 53,
-      "vdiv.f32": 52,
-      "vmla.f32": 47,
+      "vldr": 268,
+      "vcmp.f32": 131,
+      "vmov.f32": 108,
+      "vstr": 106,
+      "vmul.f32": 71,
+      "vmla.f32": 60,
+      "vadd.f32": 59,
+      "vdiv.f32": 56,
       "vmov": 45,
-      "vsub.f32": 36,
+      "vsub.f32": 43,
       "vabs.f32": 14,
       "vcvt.f32.u32": 13
     }

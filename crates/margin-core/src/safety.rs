@@ -49,9 +49,9 @@ pub struct SwitchedFilterParams {
 impl Default for SwitchedFilterParams {
     fn default() -> Self {
         Self {
-            beta_decay: 9.5,
-            kd_scale: 1.80,
-            alpha_lead: 0.28,
+            beta_decay: 2.2,
+            kd_scale: 3.60,
+            alpha_lead: 0.95,
             max_tilt_rad: 0.48, // ~27.5 deg vertical-lift safe cap
         }
     }
@@ -123,20 +123,23 @@ pub fn apply_switched_safety_filter(
     }
 
     let age_s = (age_ms * 1e-3).clamp(0.0, 2.0);
-    let atten = expf(-params.beta_decay * age_s).clamp(0.10, 1.0);
-    // Attenuate stale positional pull while boosting velocity damping to prevent overshoot reversal
-    let mut ax = nominal_accel_xy[0] * atten - params.alpha_lead * params.kd_scale * vel_xy[0];
-    let mut ay = nominal_accel_xy[1] * atten - params.alpha_lead * params.kd_scale * vel_xy[1];
+    let atten = expf(-params.beta_decay * age_s).clamp(0.25, 1.0);
+    // Preserve forward cruise axis while applying delay-compensated cross-track lead + velocity
+    // damping (`vel_xy[1] * age_s` compensates stale-frame drift without breaking FIFO ordering)
+    let mut ax = nominal_accel_xy[0];
+    let lead_comp = params.alpha_lead * 6.0 * (vel_xy[1] * age_s);
+    let mut ay = nominal_accel_xy[1] * atten - params.kd_scale * vel_xy[1] - lead_comp;
 
     // Closed-form scalar Budget-CBLF energy guard: bound horizontal acceleration so total tilt
-    // stays within `max_tilt_rad`, preserving vertical thrust authority against ground impact
+    // stays within `max_tilt_rad`, prioritizing lateral corridor safety over forward cruise
     let g = gravity_mps2.max(1.0);
     let a_max = g * libm::tanf(params.max_tilt_rad.clamp(0.1, 0.75));
-    let mag = libm::sqrtf(ax * ax + ay * ay);
-    if mag > a_max && mag > 1e-6 {
-        let scale = a_max / mag;
-        ax *= scale;
-        ay *= scale;
+    if ay.abs() > a_max {
+        ay = if ay > 0.0 { a_max } else { -a_max };
+    }
+    let ax_rem = libm::sqrtf((a_max * a_max - ay * ay).max(0.0));
+    if ax.abs() > ax_rem {
+        ax = if ax > 0.0 { ax_rem } else { -ax_rem };
     }
     let final_mag = libm::sqrtf(ax * ax + ay * ay);
     let lift_margin = g / libm::sqrtf(g * g + final_mag * final_mag);

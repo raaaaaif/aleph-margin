@@ -137,14 +137,15 @@ impl UniversalEDetector {
                 return self.snapshot();
             }
 
-            // Covariate-adjusted pre-change variance (maneuver intensity smoothly scales variance)
+            // Covariate-adjusted pre-change envelope immune to launch-pad idle calibration
+            // (real .bbl logs start stationary on the ground where var -> 0 and mean -> 0).
             let var = if self.calib_n > 1 {
                 self.calib_m2 / ((self.calib_n - 1) as f32)
             } else {
-                0.04
+                0.09
             };
-            let sigma = libm::sqrtf(var.max(0.025)) * (1.0 + 0.06 * block_ex);
-            let mu0 = self.calib_mean + 0.03 * block_ex;
+            let sigma = libm::sqrtf(var.max(0.09)) * (1.0 + 0.08 * block_ex);
+            let mu0 = self.calib_mean.max(0.32) + 0.04 * block_ex;
 
             // Sub-Gaussian / bounded mixture e-value (Shin, Ramdas & Rinaldo 2022/2026):
             // E(X) = exp(lambda * z - 0.5 * lambda^2), where z = (X - mu0)/sigma is clipped

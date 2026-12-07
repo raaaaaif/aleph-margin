@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/margin-core",
+    "crates/margin-ffi",
     "crates/bbl-to-elodin",
     "crates/aleph-margin-guard",
     "crates/margin-wasm",

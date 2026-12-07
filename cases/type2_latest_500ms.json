@@ -1,0 +1,13 @@
+{
+  "case_id": "type2_latest_500ms",
+  "provenance": "sitl_lockstep_measured",
+  "expected_breach": false,
+  "expected_root_cause": "TIMING_STALE_DRIFT",
+  "expected_trace_hash_hex": "0x884b0ad40c6716c4",
+  "max_abs_y_m": 1.0748,
+  "max_aoi_ms": 490.0,
+  "max_plant_score": 0.0,
+  "reference_free_lead_time_ms": null,
+  "post_wake_lead_time_ms": null,
+  "twin_reference_drift_lead_ms": null
+}

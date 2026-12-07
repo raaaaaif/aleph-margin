@@ -1,0 +1,13 @@
+{
+  "case_id": "type2_fifo_500ms",
+  "provenance": "sitl_lockstep_measured",
+  "expected_breach": true,
+  "expected_root_cause": "TIMING_STALE_DRIFT",
+  "expected_trace_hash_hex": "0xdf77aad38782e2c7",
+  "max_abs_y_m": 1.3921,
+  "max_aoi_ms": 500.0,
+  "max_plant_score": 0.0,
+  "reference_free_lead_time_ms": 1353.0,
+  "post_wake_lead_time_ms": 893.0,
+  "twin_reference_drift_lead_ms": 623.0
+}
