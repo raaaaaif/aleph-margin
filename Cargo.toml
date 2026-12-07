@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/margin-core",
+    "crates/bbl-to-elodin",
+    "crates/aleph-margin-guard",
+    "crates/margin-wasm",
+]
+exclude = [
+    "crates/margin-m7-check",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+authors = ["Raaif Bokhari <179357539+raaaaaif@users.noreply.github.com>"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.bench]
+opt-level = 3
+lto = "thin"

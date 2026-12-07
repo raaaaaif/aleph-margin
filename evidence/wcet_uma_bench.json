@@ -1,0 +1,41 @@
+{
+  "cortex_m7_dtcm_128kb_pct": 2.886962890625,
+  "fp32_vs_int8_residual_head": {
+    "compression_ratio": 2.962962962962963,
+    "fp32_mean_ns": 37.927085,
+    "fp32_weight_bytes": 1600,
+    "honest_note": "On tiny 400-param kernels, dynamic input quantization + scalar i8 dot product trades speed vs FP32 FMA unless hardware SDOT/SMLAD SIMD is invoked; INT8 saves 3.0x weight SRAM/L1d footprint while matching FP32 to >40 dB SQNR (arXiv:2611.36267).",
+    "int8_mean_ns": 50.9525,
+    "int8_total_struct_bytes": 540,
+    "int8_weight_bytes": 400,
+    "sqnr_db": 49.363063205470645
+  },
+  "idle_wcet": {
+    "aggressor_threads": 0,
+    "iterations": 50000,
+    "max_wcet_us": 82.458,
+    "mean_us": 0.35096202,
+    "p50_us": 0.125,
+    "p99_99_us": 26.0,
+    "p99_9_us": 3.333,
+    "p99_us": 1.292,
+    "within_800hz_1250us_budget": true,
+    "within_8khz_125us_budget": true
+  },
+  "margin_guard_cache_lines_64b": 60,
+  "margin_guard_struct_bytes": 3784,
+  "orin_a78ae_l1d_64kb_pct": 5.77392578125,
+  "provenance": "host_arm64_uma_measured",
+  "uma_contended_4x64mib_wcet": {
+    "aggressor_threads": 4,
+    "iterations": 50000,
+    "max_wcet_us": 20.708,
+    "mean_us": 0.38779208,
+    "p50_us": 0.125,
+    "p99_99_us": 16.5,
+    "p99_9_us": 2.166,
+    "p99_us": 1.625,
+    "within_800hz_1250us_budget": true,
+    "within_8khz_125us_budget": true
+  }
+}

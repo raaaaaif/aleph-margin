@@ -1,0 +1,32 @@
+# Build artifacts
+/target
+**/target
+*.o
+*.elf
+*.map
+*.bin
+!blackbox_corpus/**/*.bbl
+!blackbox_corpus/**/*.bfl
+!blackbox_corpus/**/*.BBL
+!blackbox_corpus/**/*.BFL
+
+# Python & Node
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+node_modules/
+
+# Large local sim DBs & temporary runs (compacted release artifacts live in cases/ or evidence/)
+runs/
+betaflight_db*/
+sitl/betaflight/
+sitl/eeprom.bin
+web/pkg/*.d.ts
+*.mp4
+*.mov
+
+# Secrets & OS
+.env*
+!.env.example
+.DS_Store
