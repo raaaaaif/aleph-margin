@@ -5,9 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
-margin-core = { path = "../margin-core", features = ["std", "serde"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+margin-core = { path = "../margin-core", default-features = false, features = ["serde"] }
+bbl-to-elodin = { path = "../bbl-to-elodin" }
+serde_json = "1"

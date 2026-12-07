@@ -332,8 +332,8 @@ dependencies = [
 name = "margin-wasm"
 version = "0.1.0"
 dependencies = [
+ "bbl-to-elodin",
  "margin-core",
- "serde",
  "serde_json",
 ]
 

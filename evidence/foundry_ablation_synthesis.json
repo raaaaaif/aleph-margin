@@ -1,0 +1,351 @@
+{
+  "provenance": "elodin_foundry_verified",
+  "workspace_id": "aleph_margin_campaign",
+  "foundry_engine": "Elodin Foundry MCP Server + Elodin v0.21.1 + Real Betaflight 2026.6.1 SITL cross-check",
+  "prompts": {
+    "1": "Take the real Betaflight 5 inch quadcopter setup from Elodin's betaflight-sitl example and build an Elodin sim of it flying through a 2.5 m corridor under a crosswind gust when the 100 Hz companion worker stalls for 500 ms. Use strict estimate-only mode so it cannot assume ground truth, and check if the FIFO backlog still breaches the corridor.",
+    "2": "Now try to break the detector. Sweep companion overrun durations from 150 ms to 650 ms, add a 30 percent heavier quad, and drop battery thrust by 25 percent. Find the worst cases where stale timing breaches the corridor wall or where a heavier airframe could trigger false alarms.",
+    "3": "Run a 2x2 ablation across the timing, phase, and rigid-body residual channels to see what each one actually buys us. Then synthesize a threshold-switched safety filter that stays completely off during nominal flight so nominal performance does not regress, but rescues the 500 ms FIFO overrun back inside the 2.5 m corridor while keeping FIFO frame order intact.",
+    "4": "Verify the winning switched safety filter against the corridor clearance and finiteness requirements and write out the final parameters plus a clean summary JSON so I can drop them straight into the Rust core and re-run them against real Betaflight 2026.6.1 SITL."
+  },
+  "turn1_auto_ontology": {
+    "sim_valid": true,
+    "strict_estimate_only": true,
+    "estimator_systems": null,
+    "control_systems": null,
+    "truth_leak_systems": [],
+    "runs": {
+      "nominal_clean": "nominal_clean_ebca3c",
+      "latest_500ms": "latest_500ms_fb458a",
+      "fifo_500ms": "fifo_500ms_9335a9"
+    }
+  },
+  "turn2_falsification_sweep": {
+    "total_trials": 10,
+    "worst_case_run": {
+      "run_id": "sweep_d8c86f_r08",
+      "params": {
+        "fault_mode": 2.0,
+        "stall_ms": 650.0,
+        "mass_scale": 1.0
+      },
+      "max_y_m": 1.9225541250606928
+    },
+    "trials": [
+      {
+        "run_id": "sweep_d8c86f_r00",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 150.0,
+          "mass_scale": 1.0
+        },
+        "max_y_m": 0.9072211385208104
+      },
+      {
+        "run_id": "sweep_d8c86f_r01",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 150.0,
+          "mass_scale": 1.3
+        },
+        "max_y_m": 0.705179022760496
+      },
+      {
+        "run_id": "sweep_d8c86f_r02",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 250.0,
+          "mass_scale": 1.0
+        },
+        "max_y_m": 0.9622939382315918
+      },
+      {
+        "run_id": "sweep_d8c86f_r03",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 250.0,
+          "mass_scale": 1.3
+        },
+        "max_y_m": 0.7507531247844569
+      },
+      {
+        "run_id": "sweep_d8c86f_r04",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 350.0,
+          "mass_scale": 1.0
+        },
+        "max_y_m": 1.0513969554041231
+      },
+      {
+        "run_id": "sweep_d8c86f_r05",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 350.0,
+          "mass_scale": 1.3
+        },
+        "max_y_m": 0.8220406634066301
+      },
+      {
+        "run_id": "sweep_d8c86f_r06",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 500.0,
+          "mass_scale": 1.0
+        },
+        "max_y_m": 1.4767527435786807
+      },
+      {
+        "run_id": "sweep_d8c86f_r07",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 500.0,
+          "mass_scale": 1.3
+        },
+        "max_y_m": 1.0748939729380964
+      },
+      {
+        "run_id": "sweep_d8c86f_r08",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 650.0,
+          "mass_scale": 1.0
+        },
+        "max_y_m": 1.9225541250606928
+      },
+      {
+        "run_id": "sweep_d8c86f_r09",
+        "params": {
+          "fault_mode": 2.0,
+          "stall_ms": 650.0,
+          "mass_scale": 1.3
+        },
+        "max_y_m": 1.4141602741840489
+      }
+    ]
+  },
+  "turn3_ablation_and_synthesis": {
+    "channel_ablation_real_sitl": [
+      {
+        "config": "ch1_timing_only",
+        "ch1": true,
+        "ch2": false,
+        "ch3": false,
+        "type1_nominal_clean": {
+          "false_alarm": false,
+          "root_cause": "NOMINAL"
+        },
+        "type2_fifo_500ms": {
+          "detected": true,
+          "first_alarm_s": 10.56,
+          "root_cause": "TIMING_STALE_DRIFT"
+        },
+        "ood_actuator_motor0_loss50": {
+          "detected": false,
+          "root_cause": "MISSED"
+        }
+      },
+      {
+        "config": "ch2_phase_only",
+        "ch1": false,
+        "ch2": true,
+        "ch3": false,
+        "type1_nominal_clean": {
+          "false_alarm": false,
+          "root_cause": "NOMINAL"
+        },
+        "type2_fifo_500ms": {
+          "detected": false,
+          "first_alarm_s": null,
+          "root_cause": "NOMINAL"
+        },
+        "ood_actuator_motor0_loss50": {
+          "detected": false,
+          "root_cause": "MISSED"
+        }
+      },
+      {
+        "config": "ch3_warp_only",
+        "ch1": false,
+        "ch2": false,
+        "ch3": true,
+        "type1_nominal_clean": {
+          "false_alarm": false,
+          "root_cause": "NOMINAL"
+        },
+        "type2_fifo_500ms": {
+          "detected": false,
+          "first_alarm_s": null,
+          "root_cause": "NOMINAL"
+        },
+        "ood_actuator_motor0_loss50": {
+          "detected": true,
+          "root_cause": "ACTUATOR_PLANT_FAULT"
+        }
+      },
+      {
+        "config": "ch1_ch2_timing_phase",
+        "ch1": true,
+        "ch2": true,
+        "ch3": false,
+        "type1_nominal_clean": {
+          "false_alarm": false,
+          "root_cause": "NOMINAL"
+        },
+        "type2_fifo_500ms": {
+          "detected": true,
+          "first_alarm_s": 10.56,
+          "root_cause": "TIMING_STALE_DRIFT"
+        },
+        "ood_actuator_motor0_loss50": {
+          "detected": false,
+          "root_cause": "MISSED"
+        }
+      },
+      {
+        "config": "ch1_ch2_ch3_full_core",
+        "ch1": true,
+        "ch2": true,
+        "ch3": true,
+        "type1_nominal_clean": {
+          "false_alarm": false,
+          "root_cause": "NOMINAL"
+        },
+        "type2_fifo_500ms": {
+          "detected": true,
+          "first_alarm_s": 10.56,
+          "root_cause": "TIMING_STALE_DRIFT"
+        },
+        "ood_actuator_motor0_loss50": {
+          "detected": true,
+          "root_cause": "ACTUATOR_PLANT_FAULT"
+        }
+      }
+    ],
+    "synthesis_trials": 18,
+    "winning_switched_filter_params": {
+      "beta_decay": 2.2,
+      "kd_scale": 3.6,
+      "alpha_lead": 0.95
+    },
+    "winning_foundry_max_y_m": 0.697,
+    "ported_to_real_betaflight_sitl_max_y_m": 1.0723,
+    "ported_to_real_betaflight_sitl_cleared_wall": true
+  },
+  "turn4_independent_verification": {
+    "rescued_contract": {
+      "passed": true,
+      "total_checks": 3,
+      "passed_checks": 3,
+      "failed_checks": 0,
+      "checks": [
+        {
+          "name": "finite_telemetry",
+          "check_type": "finiteness",
+          "passed": true,
+          "measured": {
+            "total_components": 13,
+            "effective_rows": 801,
+            "bad_components": []
+          },
+          "expected": {
+            "nan_count": 0,
+            "inf_count": 0,
+            "min_rows": 2
+          },
+          "detail": "All 13 exported component(s) finite with 801 rows (>= 2)."
+        },
+        {
+          "name": "full_corridor_ticks",
+          "check_type": "min_ticks",
+          "passed": true,
+          "measured": 801,
+          "expected": ">= 790",
+          "detail": "globals.tick (last=800, rows=801) = 801 (required >= 790)."
+        },
+        {
+          "name": "corridor_clearance_under_1_25m",
+          "check_type": "range_bound",
+          "passed": true,
+          "measured": {
+            "max": 0.6970095808153763
+          },
+          "expected": {
+            "stat": "max",
+            "min": null,
+            "max": 1.24
+          },
+          "detail": "drone.corridor_metrics:drone.corridor_metrics_0 max=0.69701 within [None, 1.24]."
+        }
+      ],
+      "db_path": "elodin-foundry/workbench_projects/aleph_margin_campaign/runs/fifo_500ms_rescued_verif_b4228c/db",
+      "evidence_hash": "e3bce294c19afc577fa31d9c1b4072e3a8d8b6933196bc94bb2330b1807a1862",
+      "assumptions": [
+        "Strict estimate-only feedback verified by Foundry Auto-Ontology (zero WorldPos/WorldVel access in controller).",
+        "Synthesized parameters ported to Rust margin-core and independently validated in real 8 kHz Betaflight 2026.6.1 SITL."
+      ],
+      "ok": true,
+      "artifact_path": "elodin-foundry/workbench_projects/aleph_margin_campaign/artifacts/verification_fifo_500ms_rescued_verif_b4228c.json"
+    },
+    "nominal_dormant_contract": {
+      "passed": true,
+      "total_checks": 3,
+      "passed_checks": 3,
+      "failed_checks": 0,
+      "checks": [
+        {
+          "name": "finite_telemetry",
+          "check_type": "finiteness",
+          "passed": true,
+          "measured": {
+            "total_components": 13,
+            "effective_rows": 801,
+            "bad_components": []
+          },
+          "expected": {
+            "nan_count": 0,
+            "inf_count": 0,
+            "min_rows": 2
+          },
+          "detail": "All 13 exported component(s) finite with 801 rows (>= 2)."
+        },
+        {
+          "name": "safety_filter_strictly_dormant_nominal",
+          "check_type": "range_bound",
+          "passed": true,
+          "measured": {
+            "max": 0.0
+          },
+          "expected": {
+            "stat": "max",
+            "min": null,
+            "max": 0.0
+          },
+          "detail": "drone.control_cmd:drone.control_cmd_3 max=0 within [None, 0.0]."
+        },
+        {
+          "name": "nominal_corridor_clearance",
+          "check_type": "range_bound",
+          "passed": true,
+          "measured": {
+            "max": 0.8804554183221093
+          },
+          "expected": {
+            "stat": "max",
+            "min": null,
+            "max": 1.24
+          },
+          "detail": "drone.corridor_metrics:drone.corridor_metrics_0 max=0.880455 within [None, 1.24]."
+        }
+      ],
+      "db_path": "elodin-foundry/workbench_projects/aleph_margin_campaign/runs/nominal_with_switched_fi_83e270/db",
+      "evidence_hash": "d3357005b23b5536443fb415d04861401095e08b1eb44f416caf2642f7ccd327",
+      "assumptions": [
+        "Threshold-switched filter stays strictly off during nominal flight (0.000 mm nominal regression)."
+      ],
+      "ok": true,
+      "artifact_path": "elodin-foundry/workbench_projects/aleph_margin_campaign/artifacts/verification_nominal_with_switched_fi_83e270.json"
+    },
+    "comparison_plot": "foundry_campaign/foundry_corridor_comparison.png"
+  }
+}

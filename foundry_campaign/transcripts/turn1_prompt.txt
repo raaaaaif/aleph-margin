@@ -1,0 +1,1 @@
+Take the real Betaflight 5 inch quadcopter setup from Elodin's betaflight-sitl example and build an Elodin sim of it flying through a 2.5 m corridor under a crosswind gust when the 100 Hz companion worker stalls for 500 ms. Use strict estimate-only mode so it cannot assume ground truth, and check if the FIFO backlog still breaches the corridor.

@@ -1,0 +1,1 @@
+Run a 2x2 ablation across the timing, phase, and rigid-body residual channels to see what each one actually buys us. Then synthesize a threshold-switched safety filter that stays completely off during nominal flight so nominal performance does not regress, but rescues the 500 ms FIFO overrun back inside the 2.5 m corridor while keeping FIFO frame order intact.

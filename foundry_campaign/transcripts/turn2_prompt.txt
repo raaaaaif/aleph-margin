@@ -1,0 +1,1 @@
+Now try to break the detector. Sweep companion overrun durations from 150 ms to 650 ms, add a 30 percent heavier quad, and drop battery thrust by 25 percent. Find the worst cases where stale timing breaches the corridor wall or where a heavier airframe could trigger false alarms.

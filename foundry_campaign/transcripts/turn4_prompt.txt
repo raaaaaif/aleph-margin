@@ -1,0 +1,1 @@
+Verify the winning switched safety filter against the corridor clearance and finiteness requirements and write out the final parameters plus a clean summary JSON so I can drop them straight into the Rust core and re-run them against real Betaflight 2026.6.1 SITL.
