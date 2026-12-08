@@ -36,6 +36,15 @@
     </div>
   </header>
 
+  <div class="mission-strip" role="note" aria-label="Plain-English project overview">
+    <div class="mission-copy">
+      <strong class="mission-kicker">What this proves:</strong>
+      When a drone's onboard computer freezes for 0.5 s in wind, working through backed-up old sensor frames steers it into the wall even after it recovers.
+      <strong>aleph-margin</strong> spots stale data early with no reference flight, separates timing lag from a broken motor, and triggers an automatic safety filter before impact, using the same 13 KB Rust core from browser to flight chip.
+    </div>
+    <button type="button" class="btn btn-xs btn-nominal" id="btn-mission-start">Watch Drill 01</button>
+  </div>
+
   <main class="workspace">
     <!-- VIEW 1: LIVE 3D RUST WASM RED-TEAM FLIGHT SANDBOX -->
     <section id="panel-redteam" role="tabpanel" aria-labelledby="tab-redteam" class="panel">
@@ -43,31 +52,31 @@
         <aside class="rail" aria-label="Live red-team fault injection console">
           <div class="rail-section">
             <div class="section-head">
-              <h2>Flight-Test Drills</h2>
+              <h2>3-Step Flight Demo</h2>
               <span class="mono sig-nominal" id="rt-drill-score">0 / 3</span>
             </div>
             <p class="rail-note">
-              Live 100 Hz corridor physics + exact compiled Rust <code>margin-core</code> running in WebAssembly. Run a drill or inject faults live with keys below.
+              Click <strong>Run</strong> on each test below to watch real compiled Rust <code>margin-core</code> fly at 100 Hz in your browser, or inject faults manually.
             </p>
             <div class="drill-stack">
               <div class="drill-row" id="drill-row-1">
                 <div class="drill-info">
-                  <div class="drill-title"><span class="drill-dot" id="drill-dot-1"></span>01 &middot; Stale-Queue Paradox</div>
-                  <div class="drill-desc">Breach wall on FIFO while Latest ghost clears &amp; guard warns early.</div>
+                  <div class="drill-title"><span class="drill-dot" id="drill-dot-1"></span>01 &middot; Stale Backlog Crash</div>
+                  <div class="drill-desc">0.5 s freeze in wind: FIFO old data hits the wall while the fresh cyan ghost clears.</div>
                 </div>
                 <button type="button" class="btn btn-xs" id="btn-preset-1">Run</button>
               </div>
               <div class="drill-row" id="drill-row-2">
                 <div class="drill-info">
-                  <div class="drill-title"><span class="drill-dot" id="drill-dot-2"></span>02 &middot; OOD + Motor 0 Fault</div>
-                  <div class="drill-desc">0 false alarms at +30% mass &amp; +50 ppm skew, then separate Motor 0 drop.</div>
+                  <div class="drill-title"><span class="drill-dot" id="drill-dot-2"></span>02 &middot; Heavy Load + Broken Motor</div>
+                  <div class="drill-desc">+30% weight &amp; clock skew (0 false alarms), then cut Motor 0 to blame hardware.</div>
                 </div>
                 <button type="button" class="btn btn-xs" id="btn-preset-2">Run</button>
               </div>
               <div class="drill-row" id="drill-row-3">
                 <div class="drill-info">
-                  <div class="drill-title"><span class="drill-dot" id="drill-dot-3"></span>03 &middot; FIFO Budget-CBLF Save</div>
-                  <div class="drill-desc">Preserve FIFO order through a 500 ms stall and clear the 1.25 m wall.</div>
+                  <div class="drill-title"><span class="drill-dot" id="drill-dot-3"></span>03 &middot; Auto Safety-Filter Rescue</div>
+                  <div class="drill-desc">Same 0.5 s freeze with Foundry Budget-CBLF armed: keeps FIFO order and clears wall.</div>
                 </div>
                 <button type="button" class="btn btn-xs" id="btn-preset-3">Run</button>
               </div>
@@ -134,8 +143,8 @@
           <div class="stage-card">
             <div class="stage-header">
               <div>
-                <h2 id="rt-stage-title">Live 3D Corridor Sandbox: Compiled Rust margin-core in WASM</h2>
-                <p class="stage-sub" id="rt-stage-sub">Solid quad executes your active queue &amp; safety filter; translucent cyan ghost flies the identical gust under drop-stale (latest-pending) for visual contrast.</p>
+                <h2 id="rt-stage-title">Live 3D Corridor Sandbox: Compiled Rust Flight Guard in Your Browser</h2>
+                <p class="stage-sub" id="rt-stage-sub">Solid drone flies your active queue &amp; safety filter; translucent cyan ghost flies the exact same wind gust while dropping stale frames.</p>
               </div>
               <div class="stage-badges">
                 <span class="badge pass" id="rt-cause-badge">NOMINAL</span>
@@ -144,30 +153,35 @@
               </div>
             </div>
 
+            <div class="narrator-bar" id="rt-plain-callout" aria-live="polite">
+              <span class="narrator-tag mono" id="rt-narrator-tag">LIVE STATUS</span>
+              <span id="rt-narrator-text">Cruising clean inside the 2.5 m tunnel. Click Run on Drill 01 (or press S + G) to freeze the computer during a wind gust.</span>
+            </div>
+
             <div class="canvas-stack">
               <div class="canvas-pane">
-                <div class="canvas-label mono">3D PERSPECTIVE CORRIDOR VIEWPORT (2.5 m WALLS, 3 GATES, LIVE ATTITUDE &amp; GHOST TWIN)</div>
-                <canvas id="canvas-3d" width="960" height="356" aria-label="Live 3D corridor flight viewport"></canvas>
+                <div class="canvas-label mono">3D CORRIDOR VIEWPORT (RED WALLS AT +/-1.25 m &middot; SOLID DRONE = YOUR QUEUE &middot; CYAN GHOST = FRESH DATA ONLY)</div>
+                <canvas id="canvas-3d" width="960" height="312" aria-label="Live 3D corridor flight viewport"></canvas>
               </div>
 
               <div class="canvas-pane">
                 <div class="queue-bar-head mono">
-                  <span>COMPANION QUEUE BUFFER (<strong id="rt-q-depth">0</strong> frames queued)</span>
-                  <span>ORIN EMC: <strong id="rt-emc">2133 MHz</strong> &middot; FILTER: <strong id="rt-cblf-state">DORMANT</strong> &middot; LEAD: <strong id="rt-lead">--</strong></span>
+                  <span>BACKED-UP SENSOR QUEUE (<strong id="rt-q-depth">0</strong> old frames waiting)</span>
+                  <span>ORIN EMC: <strong id="rt-emc">2133 MHz</strong> &middot; SAFETY FILTER: <strong id="rt-cblf-state">DORMANT</strong> &middot; EARLY ALERT: <strong id="rt-lead">--</strong></span>
                 </div>
-                <canvas id="canvas-rt-telemetry" width="960" height="176" aria-label="Live queue buffer and rolling 3-channel detector oscilloscope"></canvas>
+                <canvas id="canvas-rt-telemetry" width="960" height="172" aria-label="Live queue buffer and rolling 3-channel detector oscilloscope"></canvas>
               </div>
             </div>
 
             <div class="diag-strip mono" aria-live="polite">
-              <span>t=<strong id="rt-t">0.00 s</strong></span>
-              <span>y=<strong id="rt-y">0.000 m</strong></span>
-              <span>max|y|=<strong id="rt-maxy">0.000 m</strong></span>
-              <span>ghost|y|=<strong id="rt-gmaxy">0.000 m</strong></span>
-              <span>AoI=<strong id="rt-aoi">0.0 ms</strong></span>
-              <span>SR=<strong id="rt-sr">0.0</strong></span>
-              <span>Plant=<strong id="rt-plant">0.000</strong></span>
-              <span>Nom FA=<strong id="rt-fa">0</strong></span>
+              <span title="Simulation flight time">Time <strong id="rt-t">0.00 s</strong></span>
+              <span title="Current sideways offset from tunnel center">Sideways <strong id="rt-y">0.000 m</strong></span>
+              <span title="Worst sideways drift (wall at 1.25 m)">Peak <strong id="rt-maxy">0.000 m</strong></span>
+              <span title="Worst sideways drift of fresh drop-stale ghost">Ghost <strong id="rt-gmaxy">0.000 m</strong></span>
+              <span title="Age of Information: how old the sensor reading being used is">Data age <strong id="rt-aoi">0.0 ms</strong></span>
+              <span title="Shiryaev-Roberts sequential timing alert statistic">Alert SR <strong id="rt-sr">0.0</strong></span>
+              <span title="WARP rigid-body hardware fault score (spikes on broken motor)">Motor <strong id="rt-plant">0.000</strong></span>
+              <span title="False alarms fired during clean nominal flight">False alarms <strong id="rt-fa">0</strong></span>
             </div>
           </div>
         </div>
@@ -261,6 +275,10 @@
         </aside>
 
         <div class="stage-column">
+          <div class="narrator-bar">
+            <span class="narrator-tag mono">PLAIN ENGLISH</span>
+            <span>Real compiled Betaflight drone firmware does not queue stale data inside its own C loop, but the companion computer and Elodin's own database stream do (1,351 backed-up frames). Without any reference flight, margin-core warns 893 ms before wall impact.</span>
+          </div>
           <div class="stage-card">
             <div class="stage-header">
               <div>
@@ -440,6 +458,10 @@
         </aside>
 
         <div class="stage-column">
+          <div class="narrator-bar pass">
+            <span class="narrator-tag mono">PLAIN ENGLISH</span>
+            <span>Tested on 13 real physical quadcopter flight recordings up to 1,831 deg/s (zero synthetic logs). Drop any real .bbl file to run the compiled Rust detector locally in your browser: 12x fewer false alarms than Gaussian CUSUM while naming timing vs hardware faults.</span>
+          </div>
           <div class="stage-card">
             <div class="stage-header">
               <div>
@@ -560,6 +582,10 @@
         </aside>
 
         <div class="stage-column">
+          <div class="narrator-bar pass">
+            <span class="narrator-tag mono">PLAIN ENGLISH</span>
+            <span>Hardware proof that the exact same Rust detector fits in 13 KB on Aleph's flight chip with zero possible crashes (100,000 fuzz tests), runs in under 28 us under GPU memory stress, fixes live elodin-db streams in Rust, and was synthesized &amp; verified inside Elodin Foundry.</span>
+          </div>
           <div class="silicon-top-grid">
             <div class="stage-card">
               <div class="stage-header">

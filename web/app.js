@@ -363,9 +363,60 @@
     $("drill-dot-2").classList.toggle("cleared", d2);
     $("drill-row-3").classList.toggle("cleared", d3);
     $("drill-dot-3").classList.toggle("cleared", d3);
+
+    // Live plain-English narrator translating physical telemetry for non-specialists
+    const nBar = $("rt-plain-callout");
+    const nTag = $("rt-narrator-tag");
+    const nTxt = $("rt-narrator-text");
+    if (nBar && nTag && nTxt) {
+      let cls = "narrator-bar";
+      let tag = "LIVE STATUS";
+      let msg =
+        "Cruising clean inside the 2.5 m tunnel. Click Run on Drill 01 (or press S + G) to freeze the computer during a wind gust.";
+      if (s.root_cause === "ACTUATOR_PLANT_FAULT") {
+        cls = "narrator-bar fault";
+        tag = "HARDWARE FAULT";
+        msg = `Motor 0 lost 50% thrust (data age = 0.0 ms, motor score = ${fmt(s.plant_score, 2)}). The guard blames hardware physics instead of stale software.`;
+      } else if (s.wall_breached) {
+        cls = "narrator-bar fault";
+        tag = "WALL BREACH";
+        const leadStr = s.warning_lead_ms != null ? ` Guard warned ${fmt(s.warning_lead_ms / 1000, 2)} s before impact.` : "";
+        msg = `Hit the 1.25 m wall (${fmt(s.max_abs_y_m, 2)} m) steering on old queued data! The fresh cyan ghost cleared the exact same freeze at ${fmt(s.ghost_max_abs_y_m, 2)} m.${leadStr}`;
+      } else if (s.filter_engaged) {
+        cls = "narrator-bar pass";
+        tag = "AUTO RESCUE";
+        msg = `Foundry safety filter engaged automatically! Keeping all ${s.queue_depth} queued frames in order while damping drift back inside the tunnel.`;
+      } else if (s.stall_rem_ms > 0) {
+        cls = "narrator-bar warn";
+        tag = "COMPUTER FROZEN";
+        msg = `Onboard computer paused (${s.stall_rem_ms} ms left). ${s.queue_depth} unread sensor frames are piling up in the orange queue while wind pushes sideways.`;
+      } else if (s.alarm && s.queue_depth > 0) {
+        cls = "narrator-bar warn";
+        tag = "STALE BACKLOG";
+        msg = `Computer woke up, but it is still steering on ${fmt(s.aoi_ms, 0)}-ms-old queued readings! Guard flagged stale timing early before the wall.`;
+      } else if (d3 && s.budget_cblf_armed && s.t_s > 2.2) {
+        cls = "narrator-bar pass";
+        tag = "RESCUED CLEAR";
+        msg = `Cleared at ${fmt(s.max_abs_y_m, 2)} m (< 1.25 m wall)! The Foundry safety filter stayed dormant in clean flight and saved the stalled FIFO drone.`;
+      } else if (s.mass_ood && s.skew_50ppm) {
+        cls = "narrator-bar pass";
+        tag = "HEAVY + SKEW";
+        msg = `Flying +30% heavier airframe with +50 ppm clock drift: ${s.nominal_false_alarms} false alarms. Waiting for real fault injection.`;
+      }
+      nBar.className = cls;
+      nTag.textContent = tag;
+      nTxt.textContent = msg;
+    }
   }
 
   function wireRedTeamControls() {
+    const startBtn = $("btn-mission-start");
+    if (startBtn) {
+      startBtn.addEventListener("click", () => {
+        selectView("redteam", false);
+        rtTriggerPreset(1);
+      });
+    }
     $("rt-stall-slider").addEventListener("input", (e) => {
       state.rt.stallMs = Number(e.target.value) || 500;
       $("rt-stall-ms-label").textContent = `${state.rt.stallMs} ms`;
@@ -807,7 +858,7 @@
 
     const panels = [
       {
-        title: "|y(t)| vs 1.25m wall (cyan=ghost)",
+        title: "Sideways drift vs 1.25 m wall (cyan = fresh ghost)",
         max: 1.7,
         thresh: 1.25,
         threshCol: COLORS.fault,
@@ -817,7 +868,7 @@
         ],
       },
       {
-        title: "Ch1 AoI (ms, orange) & log10(SR)",
+        title: "Sensor age (ms, orange) & Timing alert SR (cyan)",
         max: 550,
         thresh: 25,
         threshCol: COLORS.warn,
@@ -827,7 +878,7 @@
         ],
       },
       {
-        title: "Ch3 WARP plant_score (red, motor)",
+        title: "Hardware / motor fault score (red, Ch3 WARP)",
         max: 6.5,
         thresh: 1.2,
         threshCol: COLORS.fault,

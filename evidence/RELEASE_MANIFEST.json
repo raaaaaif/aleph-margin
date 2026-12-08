@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "project": "aleph-margin",
-  "generated_utc": "2026-12-07T21:38:07Z",
-  "git_commit_short": "ff9e4b8",
+  "generated_utc": "2026-12-08T01:31:53Z",
+  "git_commit_short": "c500ed8",
   "cross_silicon_parity": {
     "aleph_vector_2000_ticks": "0xd93f768963de98e8",
     "sitl_emitted_blackbox_bfl": "0x1b11cabc0ea78661",

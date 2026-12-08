@@ -79,6 +79,72 @@ body {
   border: 0;
 }
 
+/* Plain-English Mission Brief Strip */
+.mission-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 16px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+}
+
+.mission-copy {
+  min-width: 0;
+}
+
+.mission-copy strong {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.mission-kicker {
+  color: var(--sig-nominal) !important;
+  margin-right: 4px;
+}
+
+.mission-strip .btn {
+  flex-shrink: 0;
+}
+
+/* Live Plain-English Flight Narrator inside Tab 1 */
+.narrator-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--sig-nominal);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--ink-primary);
+}
+
+.narrator-bar.warn {
+  border-left-color: var(--sig-warn);
+}
+
+.narrator-bar.fault {
+  border-left-color: var(--sig-fault);
+}
+
+.narrator-bar.pass {
+  border-left-color: var(--sig-pass);
+}
+
+.narrator-tag {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+  flex-shrink: 0;
+}
+
 /* Topbar */
 .topbar {
   position: sticky;
