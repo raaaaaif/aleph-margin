@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Execute the recorded 4-turn natural-English Elodin Foundry campaign via the real
+"""Execute the recorded 4-turn Elodin Foundry campaign via the real
 `ElodinMCPServer` (`Elodin Foundry/elodin_workbench`), archiving verbatim human prompts,
 NVIDIA Auto-Ontology `strict_estimate_only=True` verification receipts, parallel
 falsification sweeps, 2x2 channel ablation, switched Budget-CBLF synthesis, independent

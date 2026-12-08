@@ -14,7 +14,8 @@ BANNED_PROSE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         "ai_buzzword",
         re.compile(
             r"\b(delve|tapestry|supercharge|testament|cutting[- ]edge|revolutionize|"
-            r"game[- ]changer|holistic|seamless(?:ly)?|unlock(?:ing|s)?)\b",
+            r"game[- ]changer|holistic|seamless(?:ly)?|unlock(?:ing|s)?|"
+            r"plain[- ]english|natural[- ]english)\b",
             re.IGNORECASE,
         ),
     ),

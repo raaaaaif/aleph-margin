@@ -367,7 +367,7 @@ def main() -> None:
                     4,
                     "SILICON & FOUNDRY",
                     "Synthesized and verified in Elodin Foundry.",
-                    "Four plain-English turns built the estimate-only sim, swept 10 failure cases, and signed SHA-256 verification contracts.",
+                    "Four chat turns built the estimate-only sim, swept 10 failure cases, and signed SHA-256 verification contracts.",
                     "0 truth leaks · 6/6 PASS",
                     C_INDIGO,
                 )

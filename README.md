@@ -127,7 +127,7 @@ Every JSON evidence artifact under `evidence/` carries an explicit provenance fi
 - `cortex_m7_static_verified`: Linked `--gc-sections` `thumbv7em-none-eabihf` STM32H747 Cortex-M7 ELF disassembly & symbol audit (`evidence/cortex_m7_footprint.json`).
 - `host_formal_verified`: Static `#![no_std]` / `#![deny(clippy::unwrap_used, expect_used, panic)]` audit (`0` unsafe blocks across all 6 signal modules), `CountingAlloc == 0` over 100k ticks, and `100,000`-case adversarial `proptest` fuzzing (`evidence/formal_safety_proof.json`).
 - `host_arm64_uma_measured`: 50,000-iteration ARM64 idle vs `4x64 MiB` UMA memory-contention benchmark (`evidence/wcet_uma_bench.json`).
-- `elodin_foundry_verified`: 4-turn natural-English Elodin Foundry MCP campaign with Auto-Ontology `strict_estimate_only=true` and SHA-256 `verify_contract` receipts (`evidence/foundry_ablation_synthesis.json`).
+- `elodin_foundry_verified`: 4-turn Elodin Foundry MCP campaign with Auto-Ontology `strict_estimate_only=true` and SHA-256 `verify_contract` receipts (`evidence/foundry_ablation_synthesis.json`).
 - `aleph_aarch64_target_ready`: Cross-compiled `aarch64-unknown-linux-gnu` NixOS service (`flake.nix`, `modules/margin-guard.nix`, `scripts/hitl_smoke_test.sh`); physical board HITL awaits board access.
 
 See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for explicit failure boundaries and hardware assumptions.

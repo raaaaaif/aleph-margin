@@ -79,7 +79,7 @@ body {
   border: 0;
 }
 
-/* Plain-English Mission Brief Strip */
+/* Top Overview Strip */
 .mission-strip {
   display: flex;
   align-items: center;
@@ -111,7 +111,7 @@ body {
   flex-shrink: 0;
 }
 
-/* Live Plain-English Flight Narrator inside Tab 1 */
+/* Live Flight Status Narrator inside Tab 1 */
 .narrator-bar {
   display: flex;
   align-items: center;

@@ -364,7 +364,7 @@
     $("drill-row-3").classList.toggle("cleared", d3);
     $("drill-dot-3").classList.toggle("cleared", d3);
 
-    // Live plain-English narrator translating physical telemetry for non-specialists
+    // Live status narrator translating physical telemetry at a glance
     const nBar = $("rt-plain-callout");
     const nTag = $("rt-narrator-tag");
     const nTxt = $("rt-narrator-text");
