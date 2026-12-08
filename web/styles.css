@@ -79,22 +79,23 @@ body {
   border: 0;
 }
 
-/* Top Overview Strip */
+/* Top Overview & Clickable Proof Strip */
 .mission-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 7px 16px;
+  padding: 6px 16px;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-hairline);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--ink-secondary);
 }
 
 .mission-copy {
   min-width: 0;
+  flex: 1 1 380px;
 }
 
 .mission-copy strong {
@@ -107,8 +108,50 @@ body {
   margin-right: 4px;
 }
 
+.proof-kpis {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.kpi-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 3px 8px;
+  background: var(--bg-stage);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.kpi-pill:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.kpi-val {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.kpi-sub {
+  font-size: 10px;
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
 .mission-strip .btn {
   flex-shrink: 0;
+  height: 30px;
+  padding: 0 11px;
+  font-weight: 600;
 }
 
 /* Live Flight Status Narrator inside Tab 1 */

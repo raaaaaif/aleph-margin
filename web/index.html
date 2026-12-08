@@ -17,16 +17,16 @@
 
     <div class="tabs-bar" role="tablist" aria-label="Audit views">
       <button type="button" role="tab" id="tab-redteam" aria-selected="true" data-view="redteam">
-        <span class="kbd">1</span> Live 3D Red-Team
+        <span class="kbd">1</span> Live 3D Sandbox
       </button>
       <button type="button" role="tab" id="tab-sitl" aria-selected="false" tabindex="-1" data-view="sitl">
-        <span class="kbd">2</span> SITL &amp; elodin-db
+        <span class="kbd">2</span> Betaflight &amp; elodin-db
       </button>
       <button type="button" role="tab" id="tab-blackbox" aria-selected="false" tabindex="-1" data-view="blackbox">
-        <span class="kbd">3</span> Real Blackbox &amp; WASM
+        <span class="kbd">3</span> Real Flights (.bbl)
       </button>
       <button type="button" role="tab" id="tab-silicon" aria-selected="false" tabindex="-1" data-view="silicon">
-        <span class="kbd">4</span> Silicon &amp; Foundry
+        <span class="kbd">4</span> Flight Chip &amp; Foundry
       </button>
     </div>
 
@@ -38,11 +38,28 @@
 
   <div class="mission-strip" role="note" aria-label="Project overview">
     <div class="mission-copy">
-      <strong class="mission-kicker">What this proves:</strong>
-      When a drone's onboard computer freezes for 0.5 s in wind, working through backed-up old sensor frames steers it into the wall even after it recovers.
-      <strong>aleph-margin</strong> spots stale data early with no reference flight, separates timing lag from a broken motor, and triggers an automatic safety filter before impact, using the same 13 KB Rust core from browser to flight chip.
+      <strong class="mission-kicker">Stale-data flight guard:</strong>
+      After a 0.5 s computer freeze in wind, backed-up old sensor readings steer a drone into the wall even after recovery. One 13 KB Rust core spots it early with zero reference flight, isolates broken motors, and rescues the corridor.
     </div>
-    <button type="button" class="btn btn-xs btn-nominal" id="btn-mission-start">Watch Drill 01</button>
+    <div class="proof-kpis" aria-label="Verified results">
+      <button type="button" class="kpi-pill" data-jump-view="sitl">
+        <span class="kpi-val sig-warn mono">893 ms early</span>
+        <span class="kpi-sub">Betaflight 8 kHz</span>
+      </button>
+      <button type="button" class="kpi-pill" data-jump-view="sitl" data-jump-target="#edb-audit-table">
+        <span class="kpi-val sig-pass mono">300 &rarr; 0.39 ms</span>
+        <span class="kpi-sub">elodin-db Rust fix</span>
+      </button>
+      <button type="button" class="kpi-pill" data-jump-view="blackbox">
+        <span class="kpi-val sig-nominal mono">1.75% FPR</span>
+        <span class="kpi-sub">13 real quad logs</span>
+      </button>
+      <button type="button" class="kpi-pill" data-jump-view="silicon">
+        <span class="kpi-val sig-pass mono">13 KB &middot; 0 panics</span>
+        <span class="kpi-sub">M7 + 100k fuzz</span>
+      </button>
+      <button type="button" class="btn btn-xs btn-pass" id="btn-mission-start">Run Demo</button>
+    </div>
   </div>
 
   <main class="workspace">
@@ -127,15 +144,12 @@
               <h3>Capture-to-CI</h3>
               <span class="prov-pill">wasm32_live_core</span>
             </div>
-            <p class="rail-note">
-              Snapshot the current live fault sequence and Rust FNV-1a trace hash into a deterministic <code>cases/*.json</code> witness for <code>bbl-to-elodin verify</code>.
-            </p>
             <div class="transport-row">
               <button type="button" class="btn" id="btn-rt-pause">Pause</button>
               <button type="button" class="btn" id="btn-rt-cam">Chase 3D</button>
               <button type="button" class="btn btn-pass" id="btn-rt-export"><span class="kbd">E</span> Export CI</button>
             </div>
-            <div class="shortcut-hint mono">Keys: S stall &middot; G gust &middot; M motor &middot; Q queue &middot; B CBLF &middot; R reset</div>
+            <div class="shortcut-hint mono">Keys: S stall &middot; G gust &middot; M motor &middot; Q queue &middot; B filter &middot; R reset</div>
           </div>
         </aside>
 
@@ -558,7 +572,7 @@
               <span class="prov-pill">elodin_foundry_verified</span>
             </div>
             <p class="rail-note">
-              4-turn chat campaign executed against local Elodin Foundry MCP with Auto-Ontology strict estimate-only checking and SHA-256 contract verification.
+              4-turn chat campaign against local Elodin Foundry MCP (Auto-Ontology strict estimate-only + SHA-256 contracts), plus live Hybrid UI verification on small <code>gpt-6-luna</code> ($0.0044, PASS 2/2, -52.8% drift, <code>sha256:d7cebd0b6433</code>).
             </p>
             <div class="turn-list" id="foundry-turn-list" role="listbox" aria-label="Foundry campaign turns">
               <button type="button" class="scenario-btn active" data-turn="1">

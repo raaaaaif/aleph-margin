@@ -417,6 +417,19 @@
         rtTriggerPreset(1);
       });
     }
+    document.querySelectorAll(".kpi-pill[data-jump-view]").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        const view = pill.dataset.jumpView;
+        const targetSel = pill.dataset.jumpTarget;
+        selectView(view, false);
+        if (targetSel) {
+          requestAnimationFrame(() => {
+            const el = document.querySelector(targetSel);
+            if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+          });
+        }
+      });
+    });
     $("rt-stall-slider").addEventListener("input", (e) => {
       state.rt.stallMs = Number(e.target.value) || 500;
       $("rt-stall-ms-label").textContent = `${state.rt.stallMs} ms`;
