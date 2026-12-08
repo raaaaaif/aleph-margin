@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aleph-margin | 1080p Launch Walkthrough</title>
+  <meta name="description" content="72-second 1080p walkthrough of aleph-margin: live 3D Rust WASM stale-data crash and auto-rescue, live gpt-6-luna Elodin Foundry verification, Betaflight 2026.6.1 8 kHz lockstep, live elodin-db Rust fix, 13 real quadcopter blackbox logs, and 13 KB zero-panic Cortex-M7 proof.">
+  <meta name="theme-color" content="#10100f">
+  <meta property="og:type" content="video.other">
+  <meta property="og:title" content="aleph-margin | 1080p Launch Walkthrough (1:12)">
+  <meta property="og:description" content="Watch the full 1080p walkthrough in your browser: live 3D Rust WASM flight sandbox, live Elodin Foundry verification, Betaflight 2026.6.1 lockstep, elodin-db Rust fix, 13 real quad logs, and 13 KB Cortex-M7 core.">
+  <meta property="og:image" content="https://aleph-margin.pages.dev/demo/poster.png">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2310100f'/%3E%3Crect x='9' y='9' width='14' height='14' rx='2' fill='%2369b3bf'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-void: #10100f;
+      --bg-stage: #161615;
+      --bg-surface: #1b1b1a;
+      --border: rgba(255, 251, 240, 0.1);
+      --ink: #f7f4ec;
+      --ink-sec: #9f9a90;
+      --accent: #69b3bf;
+      --pass: #88de9f;
+      --mono: "IBM Plex Mono", "SF Mono", ui-monospace, Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg-void);
+      color: var(--ink);
+      font-family: var(--sans);
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 20px;
+      background: var(--bg-stage);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .mark {
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 1px;
+    }
+    .sub {
+      color: var(--ink-sec);
+      font-weight: 400;
+      font-size: 12px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-family: var(--mono);
+    }
+    .btn:hover { border-color: rgba(255, 251, 240, 0.28); }
+    .btn-primary {
+      border-color: rgba(136, 222, 159, 0.45);
+      color: var(--pass);
+    }
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .player-shell {
+      background: #090908;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    video {
+      display: block;
+      width: 100%;
+      max-height: calc(100vh - 150px);
+      background: #000;
+    }
+    .meta {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--ink-sec);
+      font-family: var(--mono);
+    }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"></span>
+      <span>aleph-margin</span>
+      <span class="sub">1080p 30fps Launch Walkthrough (1:12)</span>
+    </div>
+    <div class="actions">
+      <a class="btn btn-primary" href="../">Open Live 3D Sandbox</a>
+      <a class="btn" href="https://github.com/raaaaaif/aleph-margin">GitHub Repo</a>
+      <a class="btn" href="aleph_margin_demo_1080p.mp4" download>Download 1080p MP4</a>
+    </div>
+  </header>
+  <main>
+    <div class="player-shell">
+      <video controls autoplay muted playsinline preload="metadata" poster="poster.png">
+        <source src="aleph_margin_demo_1080p.mp4" type="video/mp4">
+      </video>
+    </div>
+    <div class="meta">
+      <span>1920x1080 H.264 + 48 kHz stereo AAC (unmute in player controls for studio audio)</span>
+      <span>WASM == ARM64 0xd93f768963de98e8 &middot; 8/8 gates &middot; 17 signed SHA-256 artifacts</span>
+    </div>
+  </main>
+</body>
+</html>

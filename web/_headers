@@ -14,3 +14,8 @@
 /samples/*
   Content-Type: application/octet-stream
   Cache-Control: public, max-age=86400
+
+/demo/*.mp4
+  Content-Type: video/mp4
+  Accept-Ranges: bytes
+  Cache-Control: public, max-age=86400
