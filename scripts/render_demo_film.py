@@ -418,7 +418,7 @@ def main() -> None:
 
             outro_lines = [
                 ("aleph-margin", "h1", (247, 244, 236, 255)),
-                ("github.com/raaaaaif/aleph-margin   ·   ./scripts/reproduce_all.sh", "mono", (136, 222, 159, 255)),
+                ("aleph-margin.pages.dev   ·   github.com/raaaaaif/aleph-margin", "mono", (136, 222, 159, 255)),
             ]
             cap_6b = CaptionState(
                 5,

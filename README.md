@@ -2,6 +2,8 @@
 
 **Reference-free stale-data drift detection, root-cause separation, and switched safety recovery across real Betaflight 2026.6.1 8 kHz lockstep SITL, live `elodin-db` TCP-FIFO streams, 13 real physical quadcopter blackbox logs, bare-metal ARM Cortex-M7, and an Aleph NixOS flake.**
 
+**Live interactive 3D Rust WASM sandbox & `.bbl` auditor:** https://aleph-margin.pages.dev/
+
 After my first Elodin work (`raaaaaif/margin` and `raaaaaif/ElodinFoundry`), Dan Driscoll asked two concrete follow-up questions:
 
 1. In real flight software running Elodin's `betaflight-sitl` example, do real task overruns cause the same stale-data drift, and does the ~610 ms pre-impact warning hold?

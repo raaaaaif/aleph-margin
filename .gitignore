@@ -18,6 +18,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 node_modules/
+.wrangler/
 
 # Large local sim DBs & temporary runs (compacted release artifacts live in cases/ or evidence/)
 runs/
