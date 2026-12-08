@@ -8,7 +8,7 @@ When a drone's onboard companion computer pauses for half a second during a wind
 
 [![Watch aleph-margin Launch Demo (1080p, 1:12)](docs/media/demo_poster.png)](https://aleph-margin.pages.dev/demo/)
 
-[Watch the full 1080p walkthrough in your browser](https://aleph-margin.pages.dev/demo/) (live 3D Rust WASM stale-queue crash, live `gpt-6-luna` Elodin Foundry Hybrid UI verification, automatic safety-filter rescue and motor-fault isolation, real Betaflight 2026.6.1 8 kHz lockstep and `elodin-db` Rust fix, 237k-frame in-browser `.bbl` decode, and bare-metal Cortex-M7 proof), or open the [live 3D flight sandbox and `.bbl` blackbox auditor](https://aleph-margin.pages.dev/) directly on Cloudflare Pages.
+[Watch the full uncompressed 1080p walkthrough in your browser](https://aleph-margin.pages.dev/demo/) (live 3D Rust WASM stale-queue crash, live `gpt-6-luna` Elodin Foundry Hybrid UI verification, automatic safety-filter rescue and motor-fault isolation, real Betaflight 2026.6.1 8 kHz lockstep and `elodin-db` Rust fix, 237k-frame in-browser `.bbl` decode, and bare-metal Cortex-M7 proof), open the [live 3D flight sandbox and `.bbl` blackbox auditor](https://aleph-margin.pages.dev/), or download the raw MP4 from the [v1.0.0 release](https://github.com/raaaaaif/aleph-margin/releases/download/v1.0.0/aleph_margin_demo_1080p.mp4).
 
 | Live 3D Rust WASM Sandbox (100 Hz `margin-core`) | Live Elodin Foundry Verification (`gpt-6-luna`, `$0.0044`) |
 |---|---|
